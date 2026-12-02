@@ -20,6 +20,7 @@ XMRig (RandomX) → unMineable havuz → BONK'a otomatik dönüşüm → Solana 
 | Ağ ücreti | **Yok** (havuz ödemeleri ağa ücretsiz gönderiyor) |
 | Bakiye + kazanç takibi | Program her **10 dakikada bir** API'den çeker |
 | Fiyat kaygısı | **Yok** — havuz BTC yerine doğrudan BONK ödüyor |
+| Hold sayacı | Toplam birikimin bugünkü değeri + **10x / ATH / 500x** senaryoları (canlı fiyat) |
 
 > Eşik 15.000 BONK olduğu için madene başladıktan bir süre sonra ilk ödeme gelir;
 > havuz her gün ödeme turu yapar, elle tetiklemeye gerek yok.

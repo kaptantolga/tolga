@@ -53,6 +53,12 @@ BAKIYE_ARALIK = 600       # saniye — 10 dakikada bir bakiye kontrolü
 REFERRAL_KOD = ""         # kendi unMineable hesabından kod alırsan buraya yaz
                           # (boşken havuz payı %1, kodla %0,75 + sana %0,25)
 
+# Hold sayacı: birikimin bugünkü değeri + senaryolar (canlı fiyat, CoinGecko)
+BONK_ATH_USD = 0.00005898     # BONK zirvesi (20.11.2024)
+FIYAT_URL = ("https://api.coingecko.com/api/v3/simple/price"
+             "?ids=bonk&vs_currencies=usd,try")
+FIYAT_YEDEK = {"usd": 0.00000213, "try": 0.0001083}  # internet yoksa
+
 try:
     import tkinter as tk
     from tkinter import messagebox, scrolledtext
@@ -229,6 +235,44 @@ def panel_url(adres):
     return f"https://unmineable.com/coins/BONK/address/{adres}"
 
 
+# --------------------- hold sayacı (birikim + senaryo) ---------------------
+def fiyat_cek(zaman_asimi=8):
+    """BONK/USD + BONK/TRY fiyatı (CoinGecko, anahtarsız). Hata → None."""
+    try:
+        istek = urllib.request.Request(
+            FIYAT_URL, headers={"User-Agent": "KazanMadencilik/1.0"}
+        )
+        with urllib.request.urlopen(istek, timeout=zaman_asimi) as yanit:
+            bonk = json.load(yanit).get("bonk") or {}
+        usd, tl = float(bonk.get("usd") or 0), float(bonk.get("try") or 0)
+        return {"usd": usd, "try": tl} if usd > 0 and tl > 0 else None
+    except Exception:
+        return None
+
+
+def tl_bicim(deger):
+    """Türkçe görünüm ama tutarlı biçimi: ₺4.87 / ₺2.437."""
+    return f"₺{deger:,.2f}" if abs(deger) < 100 else f"₺{deger:,.0f}"
+
+
+def hold_ozet(birikim, fiyat):
+    """Hold senaryoları (₺): bugün, 10x, ATH zirvesi, 500x (DOGE yolu).
+
+    birikim: toplam BONK (bakiye + ödenen). fiyat None ise yedek fiyatla.
+    """
+    f = fiyat or FIYAT_YEDEK
+    usd = float(f.get("usd") or FIYAT_YEDEK["usd"])
+    tl = float(f.get("try") or FIYAT_YEDEK["try"])
+    bugun = birikim * tl
+    return {
+        "bugun": bugun,
+        "x10": bugun * 10,
+        "ath": birikim * BONK_ATH_USD * (tl / usd),
+        "x500": bugun * 500,
+        "yaklasik": fiyat is None,
+    }
+
+
 # --------------------- yerel ayar (adres hafızası) ---------------------
 AYAR_DOSYA = "kazan-ayar.json"
 
@@ -377,6 +421,24 @@ def testler():
             f.write("{bozuk")
         kontrol("12 bozuk ayar guvenli", ayar_yukle(tmp) == {})
 
+    # hold sayacı (senaryolar + yedek fiyat)
+    o = hold_ozet(1_000_000, {"usd": 0.000002, "try": 0.0001})
+    kontrol(
+        "13 hold senaryolari",
+        abs(o["bugun"] - 100.0) < 1e-9
+        and abs(o["x10"] - 1000.0) < 1e-9
+        and abs(o["x500"] - 50000.0) < 1e-9
+        and abs(o["ath"] - 2949.0) < 1e-6
+        and not o["yaklasik"],
+        f"-> {o}",
+    )
+    kontrol(
+        "13b hold yedek fiyat",
+        hold_ozet(0, None)["yaklasik"] and tl_bicim(4.87) == "₺4.87"
+        and tl_bicim(2437.4) == "₺2,437",
+        f"-> {tl_bicim(4.87)} / {tl_bicim(2437.4)}",
+    )
+
     print("\nSONUÇ:", "TÜM TESTLER GEÇTİ ✓" if basarili else "HATA VAR ✗")
     return 0 if basarili else 1
 
@@ -391,8 +453,8 @@ def gui_baslat(otomatik=False):
         def __init__(self, root):
             self.root = root
             self.root.title("Kazan — Bilgisayarın Kazansın")
-            self.root.geometry("760x640")
-            self.root.minsize(700, 560)
+            self.root.geometry("760x690")
+            self.root.minsize(700, 600)
 
             self.klasor = os.path.dirname(os.path.abspath(__file__))
             self.xmrig_yol = xmrig_bul(self.klasor)
@@ -411,6 +473,8 @@ def gui_baslat(otomatik=False):
             self._bakiye_uuid = None
             self.bakiye_veri = None
             self.oturum_bas = None   # ilk bakiye anındaki (bakiye+ödenen) tabanı
+            self.fiyat = None        # son başarılı BONK fiyatı (hold sayacı)
+            self._fiyat_geldi = False
             self.ayar = ayar_yukle(self.klasor)
 
             self._arayuz()
@@ -435,7 +499,7 @@ def gui_baslat(otomatik=False):
         def _arayuz(self):
             k = self.root
             k.columnconfigure(0, weight=1)
-            k.rowconfigure(4, weight=1)
+            k.rowconfigure(5, weight=1)
 
             # cüzdan
             f1 = tk.Frame(k)
@@ -516,16 +580,35 @@ def gui_baslat(otomatik=False):
                 fg="#a05a00", font=("Segoe UI", 9),
             ).grid(row=0, column=5, sticky="e")
 
+            # 🎯 hold sayacı — birikimin bugünkü değeri + senaryolar
+            fH = tk.Frame(k, bg="#16213e")
+            fH.grid(row=4, column=0, sticky="ew", padx=10, pady=(2, 4))
+            fH.columnconfigure(0, weight=1)
+            self.hold_l = tk.Label(
+                fH,
+                text="🎯 Hold: — (ilk bakiye sorgusunda görünür)",
+                bg="#16213e", fg="#ffd866",
+                font=("Segoe UI", 10, "bold"), anchor="w",
+            )
+            self.hold_l.grid(row=0, column=0, sticky="ew", padx=8, pady=(6, 1))
+            self.senaryo_l = tk.Label(
+                fH,
+                text="Senaryo: 10x — · ATH — · 500x (DOGE yolu) —",
+                bg="#16213e", fg="#9ab0e0",
+                font=("Segoe UI", 9), anchor="w",
+            )
+            self.senaryo_l.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 6))
+
             # log
             self.log_t = scrolledtext.ScrolledText(
-                k, height=16, font=("Consolas", 9), bg="#111", fg="#d4d4d4",
+                k, height=14, font=("Consolas", 9), bg="#111", fg="#d4d4d4",
                 insertbackground="#d4d4d4", state="disabled",
             )
-            self.log_t.grid(row=4, column=0, sticky="nsew", padx=10, pady=6)
+            self.log_t.grid(row=5, column=0, sticky="nsew", padx=10, pady=6)
 
             # butonlar
             f5 = tk.Frame(k)
-            f5.grid(row=5, column=0, sticky="ew", padx=10, pady=(0, 10))
+            f5.grid(row=6, column=0, sticky="ew", padx=10, pady=(0, 10))
             self.btn_baslat = tk.Button(
                 f5, text="🚀 Kur ve Başlat", bg="#2ea043", fg="white",
                 font=("Segoe UI", 10, "bold"), relief="flat", padx=14, pady=6,
@@ -735,6 +818,10 @@ def gui_baslat(otomatik=False):
                 self.q.put(("BAKIYE", veri))
             except Exception as e:
                 self.q.put(("BAKIYE_HATA", str(e)))
+            # fiyat ayrı sorgu — bakiyeyi engellemez, gelmezse yedekle devam
+            fiyat = fiyat_cek()
+            if fiyat:
+                self.q.put(("FIYAT", fiyat))
 
         def _bakiye_goster(self, veri):
             self.bakiye_veri = veri
@@ -768,6 +855,29 @@ def gui_baslat(otomatik=False):
                     f"Bu oturum: {kazanc:+,.4f} BONK · "
                     f"Toplam ödenen: {veri['odenen']:,.2f} BONK · "
                     f"Son ödeme: {od_str}"
+                )
+            )
+            self._hold_guncelle()
+
+        def _hold_guncelle(self):
+            """Hold sayacı: toplam birikim (bakiye+ödenen) + senaryolar."""
+            if not self.bakiye_veri:
+                return
+            v = self.bakiye_veri
+            birikim = v["bakiye"] + v["odenen"]
+            o = hold_ozet(birikim, self.fiyat)
+            yak = " (yaklaşık fiyat)" if o["yaklasik"] else ""
+            self.hold_l.configure(
+                text=(
+                    f"🎯 Hold: {birikim:,.2f} BONK birikti "
+                    f"→ bugün {tl_bicim(o['bugun'])}{yak}"
+                )
+            )
+            self.senaryo_l.configure(
+                text=(
+                    f"Senaryo: 10x → {tl_bicim(o['x10'])} · "
+                    f"ATH zirvesi → {tl_bicim(o['ath'])} · "
+                    f"500x (DOGE yolu) → {tl_bicim(o['x500'])}"
                 )
             )
 
@@ -807,6 +917,15 @@ def gui_baslat(otomatik=False):
                         )
                     elif isinstance(m, tuple) and m[0] == "BAKIYE_HATA":
                         self._mesaj(f"Bakiye sorgusu başarısız: {m[1]}")
+                    elif isinstance(m, tuple) and m[0] == "FIYAT":
+                        self.fiyat = m[1]
+                        if not self._fiyat_geldi:
+                            self._fiyat_geldi = True
+                            self._mesaj(
+                                f"💰 BONK fiyatı: ${m[1]['usd']:.8f} "
+                                f"(₺{m[1]['try']:.8f})"
+                            )
+                        self._hold_guncelle()
                     elif isinstance(m, str) and m.startswith("INDIR_HATA:"):
                         self.indiriyor = False
                         self.btn_baslat.configure(state="normal", text="🚀 Kur ve Başlat")
