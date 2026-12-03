@@ -97,9 +97,51 @@ jobs:
         run: |
           set -euo pipefail
           LOG="$RUNNER_TEMP/xmrig-build.log"
-          hata_bas() {
-            echo "::error::xmrig adımı başarısız — log sonu:"
-            tail -n 40 "$LOG" 2>/dev/null | sed 's/^/::error::/' || true
+          bas() {  # tek annotation'a çok satırlı gövde bas
+            local baslik="$1"
+            local govde
+            govde="$(tr -d '\r' < "${2:-/dev/stdin}" | sed 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error::${baslik}%0A${govde}"
+          }
+          hata_teshis() {
+            {
+              echo "cmake: $(cmake --version | head -1)"
+              echo "log: $(wc -c < "$LOG" 2>/dev/null || echo 0) bayt / $(wc -l < "$LOG" 2>/dev/null || echo 0) satır"
+              echo "ndk klasoru: $(ls "$NDK/build/cmake" 2>/dev/null | tr '\n' ' ')"
+              echo "--- tam configure logu ---"
+              cat "$LOG" 2>/dev/null
+            } | bas "CMAKE_CONFIGURE_FAILED teşhis"
+            {
+              echo "--- android-legacy.toolchain.cmake 30-75 ---"
+              sed -n '30,75p' "$NDK/build/cmake/android-legacy.toolchain.cmake" 2>/dev/null || echo "(dosya yok)"
+              echo "--- android.toolchain.cmake ilk 30 ---"
+              head -n 30 "$NDK/build/cmake/android.toolchain.cmake" 2>/dev/null
+            } | bas "toolchain dosyasi icerigi"
+            MT="$RUNNER_TEMP/minproj"
+            rm -rf "$MT"; mkdir -p "$MT"
+            printf 'cmake_minimum_required(VERSION 3.10)\nproject(minproj C CXX)\nmessage(STATUS "MINPROJ OK")\n' > "$MT/CMakeLists.txt"
+            if cmake -S "$MT" -B "$MT/b" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+              > "$MT/out.log" 2>&1; then
+              echo "::error::MINPROJ_MEVCUT_CMAKE: BASARILI — toolchain+generator saglikli, hata xmrig'e ozel"
+            else
+              echo "::error::MINPROJ_MEVCUT_CMAKE: BASARISIZ"
+              tail -n 30 "$MT/out.log" | bas "minproj mevcut cmake logu"
+              if pip3 install --quiet --user --break-system-packages "cmake==3.31.6" 2>&1; then
+                export PATH="$HOME/.local/bin:$PATH"
+                hash -r
+                if cmake -S "$MT" -B "$MT/b2" -G Ninja \
+                  -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+                  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+                  > "$MT/out2.log" 2>&1; then
+                  echo "::error::MINPROJ_CMAKE331: BASARILI — cmake 3.31 ile sorunsuz, ana adimda cmake 3.31 pinlenmeli"
+                else
+                  echo "::error::MINPROJ_CMAKE331: DA BASARISIZ"
+                  tail -n 30 "$MT/out2.log" | bas "minproj cmake331 logu"
+                fi
+              fi
+            fi
           }
           if ! cmake -S xmrig -B xmrig/build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
@@ -117,13 +159,12 @@ jobs:
             -DWITH_DMI=OFF \
             -DWITH_BENCHMARK=OFF \
             -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > "$LOG" 2>&1; then
-            echo "::error::CMAKE_CONFIGURE_FAILED"
-            hata_bas
+            hata_teshis
             exit 1
           fi
           if ! cmake --build xmrig/build -j"$(nproc)" >> "$LOG" 2>&1; then
             echo "::error::CMAKE_BUILD_FAILED"
-            hata_bas
+            tail -n 40 "$LOG" | bas "build logu sonu"
             exit 1
           fi
           test -f xmrig/build/xmrig
