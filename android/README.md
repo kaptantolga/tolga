@@ -18,8 +18,12 @@ görüntüsü ve bakiye takibi.
 
 ## Kurulum
 
-1. GitHub → **Actions → Android APK → Run workflow** (veya son çalıştırmanın
-   **Artifacts** bölümünden) → `Kazan-BONK-APK` indirilir.
+1. APK'yı indir (her yeni derlemede aynı bağlantı güncellenir):
+
+   **https://github.com/kaptantolga/tolga/releases/download/android-latest/Kazan-BONK-arm64.apk**
+
+   (Alternatif: GitHub → **Actions → Android APK** → son koşunun
+   **Kazan-BONK-APK** artifact'ı; yanında `sha256` dosyası da vardır.)
 2. Telefonda APK açılır → "Bilinmeyen kaynaklara izin ver" → Yükle.
 3. Cüzdan adresi gir → **Madenciliği Başlat**.
 
