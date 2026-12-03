@@ -13,6 +13,9 @@ concurrency:
   group: apk-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   pc-test:
     name: PC testleri (19/19)
@@ -214,15 +217,23 @@ jobs:
           fi
           ls -la android/app/build/outputs/apk/release/
 
-      - name: Paketle
+      - name: Paketle ve doğrula
         shell: bash
         run: |
           set -euo pipefail
           OUT="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          case "$OUT" in
+            *unsigned*) echo "::error::APK imzasız çıktı: $OUT"; exit 1 ;;
+          esac
           cp "$OUT" Kazan-BONK-arm64.apk
           sha256sum Kazan-BONK-arm64.apk | tee Kazan-BONK-arm64.apk.sha256
           ls -la Kazan-BONK-arm64.apk
-          "${SDK}/build-tools/34.0.0/aapt" dump badging Kazan-BONK-arm64.apk | head -6 || true
+          AAPT="${SDK}/build-tools/34.0.0/aapt"
+          BADGING="$("$AAPT" dump badging Kazan-BONK-arm64.apk)"
+          echo "$BADGING" | head -6
+          echo "$BADGING" | grep -q "package: name='com.kaptantolga.kazan'"
+          echo "$BADGING" | grep -q "native-code: 'arm64-v8a'"
+          echo "::notice::APK doğrulandı: imzalı, com.kaptantolga.kazan, arm64-v8a"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -232,3 +243,28 @@ jobs:
             Kazan-BONK-arm64.apk.sha256
           if-no-files-found: error
           retention-days: 90
+
+      - name: GitHub Release (kalıcı indirme bağlantısı)
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          NOTES="Kazan BONK madencilik uygulaması — arm64 Android (minSdk 26)."
+          NOTES="$NOTES
+
+          Havuz: rx.unmineable.com:3333 · kullanıcı: BONK:{adres}.{worker}#{referral}
+          Öne plan servisi + görünür bildirim, canlı hız/kabul/job, unMineable bakiyesi.
+          İmza anahtarı her derlemede yeniden üretilir → güncellemede önce eski APK'yi kaldırın."
+          if gh release view android-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload android-latest Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256 \
+              --repo "${{ github.repository }}" --clobber
+          else
+            gh release create android-latest Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256 \
+              --repo "${{ github.repository }}" \
+              --title "Kazan BONK — Android APK (arm64)" \
+              --notes "$NOTES" \
+              --latest=false
+          fi
+          echo "::notice::Release hazır: https://github.com/${{ github.repository }}/releases/download/android-latest/Kazan-BONK-arm64.apk"
