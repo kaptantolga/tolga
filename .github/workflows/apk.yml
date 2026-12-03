@@ -157,7 +157,10 @@ jobs:
           fi
           if ! cmake --build xmrig/build -j"$(nproc)" >> "$LOG" 2>&1; then
             echo "::error::CMAKE_BUILD_FAILED"
-            tail -n 40 "$LOG" | bas "build logu sonu"
+            grep -Ei 'error:|undefined|cannot find|No such file|ld\.lld' "$LOG" \
+              | grep -v 'Werror=format-security' | tail -n 15 | cut -c1-300 | bas "hata satirlari"
+            grep -A6 'FAILED:' "$LOG" | grep -v '^: &&\|^FAILED' | head -n 12 | cut -c1-300 | bas "linker ciktisi"
+            tail -n 6 "$LOG" | cut -c1-200 | bas "log sonu"
             exit 1
           fi
           BIN="xmrig/build/xmrig"
