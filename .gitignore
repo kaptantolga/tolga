@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Android derlemesi (binary'yi CI üretir, repo'ya girmez)
+android/.gradle/
+android/app/build/
+android/app/src/main/jniLibs/
+*.apk
+
+# İmza anahtarları asla commit edilmez
+*.jks
+*.keystore
+
+# Yerel araç dosyaları
+.DS_Store

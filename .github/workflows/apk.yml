@@ -1,0 +1,157 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/8435f67d-tolga"
+    paths:
+      - "android/**"
+      - ".github/workflows/apk.yml"
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pc-test:
+    name: PC testleri (19/19)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kazan testleri
+        run: python3 kazan/kazan.py --test
+
+  apk:
+    name: APK derle (arm64)
+    needs: pc-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK + NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKM="$(command -v sdkmanager || true)"
+          if [ -z "$SDKM" ]; then
+            SDKM="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1 || true)"
+          fi
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            yes | "$SDKM" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          fi
+          test -d "$SDK/platforms/android-34" || echo "UYARI: platform-34 yok, AGP indirmeyi deneyecek"
+          command -v ninja >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          NDK="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]; then
+            NDK="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          fi
+          test -n "$NDK"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          echo "NDK=$NDK" >> "$GITHUB_ENV"
+          echo "CMAKE_TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake" >> "$GITHUB_ENV"
+          echo "SDK=$SDK"
+          echo "NDK=$NDK"
+
+      - name: XM-Rig v6.26.0 + libuv v1.51.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v6.26.0 https://github.com/xmrig/xmrig.git xmrig
+          git clone --depth 1 --branch v1.51.0 https://github.com/libuv/libuv.git libuv
+
+      - name: libuv (statik, arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S libuv -B libuv/build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIBUV_BUILD_SHARED=OFF \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_INSTALL_PREFIX="$HOME/uv"
+          cmake --build libuv/build --target install -j"$(nproc)"
+          test -f "$HOME/uv/lib/libuv.a"
+          test -f "$HOME/uv/include/uv.h"
+          ls -la "$HOME/uv/lib"
+
+      - name: XM-Rig (arm64, TLS/hwloc/ASM yok)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S xmrig -B xmrig/build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DXMRIG_DEPS="$HOME/uv" \
+            -DWITH_HWLOC=OFF \
+            -DWITH_TLS=OFF \
+            -DWITH_ASM=OFF \
+            -DWITH_OPENCL=OFF \
+            -DWITH_CUDA=OFF \
+            -DWITH_MSR=OFF \
+            -DWITH_DMI=OFF \
+            -DWITH_BENCHMARK=OFF \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+          cmake --build xmrig/build -j"$(nproc)"
+          test -f xmrig/build/xmrig
+          file xmrig/build/xmrig | grep -q "aarch64"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp xmrig/build/xmrig android/app/src/main/jniLibs/arm64-v8a/libxmrig.so
+          ls -la android/app/src/main/jniLibs/arm64-v8a/
+
+      - name: Geçici imza anahtarı (depoya girmez)
+        shell: bash
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/kazan.jks"
+          keytool -genkeypair -keystore "$KS" -storepass kazan2026 -keypass kazan2026 \
+            -keyalg RSA -keysize 2048 -validity 3650 -alias kazan \
+            -dname "CN=Kazan BONK, O=Kazan, C=TR" >/dev/null 2>&1
+          echo "KAZAN_KS_FILE=$KS" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_PASS=kazan2026" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_ALIAS=kazan" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_KEY_PASS=kazan2026" >> "$GITHUB_ENV"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: assembleRelease
+        shell: bash
+        run: gradle -p android :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Paketle
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          cp "$OUT" Kazan-BONK-arm64.apk
+          sha256sum Kazan-BONK-arm64.apk | tee Kazan-BONK-arm64.apk.sha256
+          ls -la Kazan-BONK-arm64.apk
+          "${SDK}/build-tools/34.0.0/aapt" dump badging Kazan-BONK-arm64.apk | head -6 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kazan-BONK-APK
+          path: |
+            Kazan-BONK-arm64.apk
+            Kazan-BONK-arm64.apk.sha256
+          if-no-files-found: error
+          retention-days: 90
