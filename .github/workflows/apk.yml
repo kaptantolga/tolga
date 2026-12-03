@@ -51,7 +51,11 @@ jobs:
             yes | "$SDKM" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
           fi
           test -d "$SDK/platforms/android-34" || echo "UYARI: platform-34 yok, AGP indirmeyi deneyecek"
-          command -v ninja >/dev/null || sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+          if ! command -v ninja >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ninja-build
+          fi
+          command -v ninja
           NDK="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-}}"
           if [ -z "$NDK" ] || [ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]; then
             NDK="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
@@ -92,7 +96,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S xmrig -B xmrig/build -G Ninja \
+          LOG="$RUNNER_TEMP/xmrig-build.log"
+          hata_bas() {
+            echo "::error::xmrig adımı başarısız — log sonu:"
+            tail -n 40 "$LOG" 2>/dev/null | sed 's/^/::error::/' || true
+          }
+          if ! cmake -S xmrig -B xmrig/build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-26 \
@@ -107,13 +116,22 @@ jobs:
             -DWITH_MSR=OFF \
             -DWITH_DMI=OFF \
             -DWITH_BENCHMARK=OFF \
-            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
-          cmake --build xmrig/build -j"$(nproc)"
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > "$LOG" 2>&1; then
+            echo "::error::CMAKE_CONFIGURE_FAILED"
+            hata_bas
+            exit 1
+          fi
+          if ! cmake --build xmrig/build -j"$(nproc)" >> "$LOG" 2>&1; then
+            echo "::error::CMAKE_BUILD_FAILED"
+            hata_bas
+            exit 1
+          fi
           test -f xmrig/build/xmrig
           file xmrig/build/xmrig | grep -q "aarch64"
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cp xmrig/build/xmrig android/app/src/main/jniLibs/arm64-v8a/libxmrig.so
           ls -la android/app/src/main/jniLibs/arm64-v8a/
+          echo "::notice::libxmrig.so hazır: $(stat -c%s android/app/src/main/jniLibs/arm64-v8a/libxmrig.so) bayt"
 
       - name: Geçici imza anahtarı (depoya girmez)
         shell: bash
@@ -135,7 +153,15 @@ jobs:
 
       - name: assembleRelease
         shell: bash
-        run: gradle -p android :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/gradle.log"
+          if ! gradle -p android :app:assembleRelease --no-daemon --stacktrace > "$LOG" 2>&1; then
+            echo "::error::GRADLE_FAILED"
+            tail -n 40 "$LOG" | sed 's/^/::error::/' || true
+            exit 1
+          fi
+          ls -la android/app/build/outputs/apk/release/
 
       - name: Paketle
         shell: bash
