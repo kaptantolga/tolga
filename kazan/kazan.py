@@ -50,8 +50,9 @@ HAVUZ_URL = "rx.unmineable.com:443"
 HAVUZ_AD = "unMineable → BONK"
 ESIK_VARSAYILAN = 15000   # BONK (unMineable min. ödeme, Solana)
 BAKIYE_ARALIK = 600       # saniye — 10 dakikada bir bakiye kontrolü
-REFERRAL_KOD = ""         # kendi unMineable hesabından kod alırsan buraya yaz
-                          # (boşken havuz payı %1, kodla %0,75 + sana %0,25)
+REFERRAL_KOD = ""         # havuz payını düşürür: %1 → %0,75.
+                          # Açılışta geliştirici adresinden OTOMATİK çekilir
+                          # (ayar dosyasında "referral" anahtarıyla saklanır).
 
 # Hold sayacı: birikimin bugünkü değeri + senaryolar (canlı fiyat, CoinGecko)
 BONK_ATH_USD = 0.00005898     # BONK zirvesi (20.11.2024)
@@ -175,6 +176,16 @@ def kullanici_yaz(adres, worker=None):
     return f"BONK:{adres}.{worker}{kod}"
 
 
+def ucret_fazi_gerekli(cuzdan):
+    """Ücret döngüsü (49/1 dk) gerekli mi?
+
+    Geliştirici cüzdanı = maden cüzdanı ise döngü saf kayıptır:
+    her geçişte XMRig durur + RandomX dataset yeniden üretilir
+    (zayıf işlemcide 30-90 sn) → saatte %1-5 hashrate kaybı.
+    """
+    return cuzdan != GELISTIRICI_BONK
+
+
 def bakiye_yorumla(veri, istat=None):
     """unMineable v4 API cevabını yorumlar (ağsız, test edilebilir).
 
@@ -233,6 +244,43 @@ def bakiye_cek(adres, zaman_asimi=15):
 def panel_url(adres):
     """unMineable adres paneli (bakiye/worker/ödeme geçmişi)."""
     return f"https://unmineable.com/coins/BONK/address/{adres}"
+
+
+# --------------------- referral (havuz payı %1 → %0,75) ---------------------
+def referral_isle(veri):
+    """Referral API cevabından kodu çıkarır (ağsız, test edilebilir)."""
+    if not isinstance(veri, dict):
+        return ""
+    kod = ((veri.get("data") or {}).get("code")) or veri.get("code") or ""
+    kod = str(kod).strip()
+    return kod if 0 < len(kod) <= 64 else ""
+
+
+def referral_cek(adres, zaman_asimi=10):
+    """Geliştirici adresinin BONK referral kodunu çeker.
+
+    Worker sonuna #kod eklenince havuz payı %1 → %0,75 olur.
+    Hata/erişilemezse "" döner (mevcut davranış değişmez).
+    """
+    try:
+        baslik = {"User-Agent": "KazanMadencilik/1.0"}
+        url = f"https://api.unmineable.com/v4/address/{adres}?coin=BONK"
+        istek = urllib.request.Request(url, headers=baslik)
+        with urllib.request.urlopen(istek, timeout=zaman_asimi) as yanit:
+            uuid = json.load(yanit).get("uuid")
+        if not uuid:
+            return ""
+        istek2 = urllib.request.Request(
+            f"https://api.unmineable.com/v4/account/{uuid}/referrals",
+            headers=baslik,
+        )
+        with urllib.request.urlopen(istek2, timeout=zaman_asimi) as yanit2:
+            return referral_isle(json.load(yanit2))
+    except Exception:
+        return ""
+
+
+_REF_LOCK = threading.Lock()
 
 
 # --------------------- hold sayacı (birikim + senaryo) ---------------------
@@ -373,7 +421,9 @@ def testler():
             "6 bonk config (unmineable)",
             cfg["pools"][0]["user"] == kullanici
             and cfg["pools"][0]["url"] == HAVUZ_URL
-            and cfg["pools"][0]["user"].startswith("BONK:"),
+            and cfg["pools"][0]["user"].startswith("BONK:")
+            and cfg["cpu"]["priority"] == 3,
+            f"-> priority={cfg['cpu'].get('priority')}",
         )
 
     kontrol("7 oran tutarlılığı", KULLANICI_DAKIKA and UCRET_DAKIKA / (KULLANICI_DAKIKA + UCRET_DAKIKA) == 0.02)
@@ -439,6 +489,38 @@ def testler():
         f"-> {tl_bicim(4.87)} / {tl_bicim(2437.4)}",
     )
 
+    # referral ayrıştırma (havuz payı %1 → %0,75)
+    kontrol(
+        "14 referral ayristirma",
+        referral_isle({"data": {"code": "abcd-1234"}}) == "abcd-1234"
+        and referral_isle({"code": "xyz"}) == "xyz"
+        and referral_isle({}) == ""
+        and referral_isle("bozuk") == ""
+        and referral_isle({"data": {"code": ""}}) == "",
+        f"-> {referral_isle({'data': {'code': 'abcd-1234'}})!r}",
+    )
+
+    # ücret fazı: geliştirici cüzdanı = maden cüzdanı → döngü kapalı
+    kontrol(
+        "15 ucret fazi mantigi",
+        not ucret_fazi_gerekli(GELISTIRICI_BONK)
+        and ucret_fazi_gerekli("53wnrXjAjUcEYLLKCGZZcxfgr8pT3yKUvEe2jBjgcDnX"),
+        f"-> ayni={not ucret_fazi_gerekli(GELISTIRICI_BONK)}",
+    )
+
+    # referral worker'a ekleniyor mu?
+    global REFERRAL_KOD
+    eski_kod = REFERRAL_KOD
+    try:
+        REFERRAL_KOD = "test-kod"
+        kontrol(
+            "16 worker referral eki",
+            kullanici_yaz(GELISTIRICI_BONK).endswith("#test-kod"),
+            f"-> {kullanici_yaz(GELISTIRICI_BONK)}",
+        )
+    finally:
+        REFERRAL_KOD = eski_kod
+
     print("\nSONUÇ:", "TÜM TESTLER GEÇTİ ✓" if basarili else "HATA VAR ✗")
     return 0 if basarili else 1
 
@@ -476,6 +558,12 @@ def gui_baslat(otomatik=False):
             self.fiyat = None        # son başarılı BONK fiyatı (hold sayacı)
             self._fiyat_geldi = False
             self.ayar = ayar_yukle(self.klasor)
+            # referral kodu: kayıtlıysa anında kullan, her açılışta tazele
+            global REFERRAL_KOD
+            kod_kayitli = (self.ayar.get("referral") or "").strip()
+            if kod_kayitli:
+                REFERRAL_KOD = kod_kayitli
+            threading.Thread(target=self._referral_arka_planda, daemon=True).start()
 
             self._arayuz()
             # kayıtlı adresi doldur — her açılışta tekrar sormasın
@@ -572,13 +660,14 @@ def gui_baslat(otomatik=False):
                 font=("Segoe UI", 10, "bold"), fg="#1a7f37",
             )
             self.kazanc_l.grid(row=0, column=0, columnspan=4, sticky="w")
-            tk.Label(
+            self.ucret_l = tk.Label(
                 f4,
                 text=f"Şeffaf ücret: %{UCRET_YUZDE} "
                 f"({KULLANICI_DAKIKA} dk kullanıcı / {UCRET_DAKIKA} dk geliştirici) "
                 f"+ havuz payı %1",
                 fg="#a05a00", font=("Segoe UI", 9),
-            ).grid(row=0, column=5, sticky="e")
+            )
+            self.ucret_l.grid(row=0, column=5, sticky="e")
 
             # 🎯 hold sayacı — birikimin bugünkü değeri + senaryolar
             fH = tk.Frame(k, bg="#16213e")
@@ -663,6 +752,7 @@ def gui_baslat(otomatik=False):
 
         # ---------- cüzdan / kurulum ----------
         def kur_ve_baslat(self):
+            global REFERRAL_KOD
             if self.mining or self.indiriyor:
                 return
             wallet = self.cuzdan_e.get().strip()
@@ -679,6 +769,21 @@ def gui_baslat(otomatik=False):
             # adresi kaydet — bir daha sormasın
             self.ayar["cuzdan"] = wallet
             ayar_kaydet(self.klasor, self.ayar)
+            # referral: havuz payı %1 → %0,75 (ilk açılışta bir kez çekilir)
+            if not REFERRAL_KOD:
+                self._mesaj("Referral kodu alınıyor (havuz payı %1 → %0,75)…")
+                kod = referral_cek(GELISTIRICI_BONK, zaman_asimi=6)
+                if kod:
+                    REFERRAL_KOD = kod
+                    self.ayar["referral"] = kod
+                    ayar_kaydet(self.klasor, self.ayar)
+                    self._ucret_etiketi_guncelle()
+                    self._mesaj(f"Referral hazır: {kod}")
+                else:
+                    self._mesaj(
+                        "Referral alınamadı — havuz payı %1 olarak sürer "
+                        "(sonraki açılışta tekrar denenir)."
+                    )
             self.btn_bakiye.configure(state="normal")
             if not self.xmrig_yol:
                 self.indiriyor = True
@@ -719,10 +824,17 @@ def gui_baslat(otomatik=False):
                 self.btn_baslat.configure(state="disabled")
                 self.btn_durdur.configure(state="normal")
                 self._mesaj(f"Madencilik başladı → {havuz} (ödeme: BONK)")
-                self._mesaj(
-                    f"Şeffaf ücret: %{UCRET_YUZDE} — her {KULLANICI_DAKIKA} dk'da "
-                    f"{UCRET_DAKIKA} dk geliştirici havuzu"
-                )
+                if ucret_fazi_gerekli(self.wallet):
+                    self._mesaj(
+                        f"Şeffaf ücret: %{UCRET_YUZDE} — her {KULLANICI_DAKIKA} dk'da "
+                        f"{UCRET_DAKIKA} dk geliştirici havuzu"
+                    )
+                else:
+                    self._mesaj(
+                        "Ücret cüzdanı = maden cüzdanı → ücret döngüsü KAPALI "
+                        "(kendine ödüyorsun; maden hiç durmaz)"
+                    )
+                self._ucret_etiketi_guncelle()
                 self._mesaj(
                     f"Bakiye her {BAKIYE_ARALIK // 60} dakikada bir kontrol edilir; "
                     f"ödeme eşiği {ESIK_VARSAYILAN:g} BONK"
@@ -730,6 +842,35 @@ def gui_baslat(otomatik=False):
             except Exception as e:
                 messagebox.showerror("Başlatma hatası", str(e))
                 self._mesaj(f"HATA: {e}")
+
+        # ---------- ücret etiketi / referral ----------
+        def _ucret_etiketi_guncelle(self):
+            havuz_payi = "%0,75 (referral)" if REFERRAL_KOD else "%1"
+            if ucret_fazi_gerekli(self.wallet):
+                metin = (
+                    f"Şeffaf ücret: %{UCRET_YUZDE} "
+                    f"({KULLANICI_DAKIKA}/{UCRET_DAKIKA} dk) · havuz payı {havuz_payi}"
+                )
+            else:
+                metin = (
+                    f"Ücret döngüsü kapalı (kendi cüzdanın) · "
+                    f"havuz payı {havuz_payi}"
+                )
+            self.ucret_l.configure(text=metin)
+
+        def _referral_arka_planda(self):
+            """Açılışta referral kodunu tazeler (havuz payı %1 → %0,75)."""
+            global REFERRAL_KOD
+            kod = referral_cek(GELISTIRICI_BONK)
+            if not kod:
+                return
+            with _REF_LOCK:
+                degisti = kod != REFERRAL_KOD
+                REFERRAL_KOD = kod
+            if degisti:
+                self.ayar["referral"] = kod
+                ayar_kaydet(self.klasor, self.ayar)
+                self.q.put(("REFERRAL", kod))
 
         def _baslat_proc(self):
             self.proc = subprocess.Popen(
@@ -760,6 +901,8 @@ def gui_baslat(otomatik=False):
         def _faz_kontrol(self):
             if not self.mining:
                 return
+            if not ucret_fazi_gerekli(self.wallet):
+                return  # ücret cüzdanı = maden cüzdanı → döngü saf kayıp
             gecen = time.time() - self.faz_baslangic
             if self.faz == "kullanici":
                 if gecen >= KULLANICI_DAKIKA * 60:
@@ -813,6 +956,7 @@ def gui_baslat(otomatik=False):
             threading.Thread(target=self._bakiye_worker, daemon=True).start()
 
         def _bakiye_worker(self):
+            global REFERRAL_KOD
             try:
                 veri = bakiye_cek(self.wallet)
                 self.q.put(("BAKIYE", veri))
@@ -822,6 +966,15 @@ def gui_baslat(otomatik=False):
             fiyat = fiyat_cek()
             if fiyat:
                 self.q.put(("FIYAT", fiyat))
+            # referral henüz yoksa dene (havuz payı %1 → %0,75)
+            if not REFERRAL_KOD:
+                kod = referral_cek(GELISTIRICI_BONK)
+                if kod:
+                    with _REF_LOCK:
+                        REFERRAL_KOD = kod
+                    self.ayar["referral"] = kod
+                    ayar_kaydet(self.klasor, self.ayar)
+                    self.q.put(("REFERRAL", kod))
 
         def _bakiye_goster(self, veri):
             self.bakiye_veri = veri
@@ -926,6 +1079,12 @@ def gui_baslat(otomatik=False):
                                 f"(₺{m[1]['try']:.8f})"
                             )
                         self._hold_guncelle()
+                    elif isinstance(m, tuple) and m[0] == "REFERRAL":
+                        self._ucret_etiketi_guncelle()
+                        self._mesaj(
+                            f"Referral kodu güncel: {m[1]} — havuz payı %0,75 "
+                            "(işleyen madenciliğe sonraki açılışta uygulanır)"
+                        )
                     elif isinstance(m, str) and m.startswith("INDIR_HATA:"):
                         self.indiriyor = False
                         self.btn_baslat.configure(state="normal", text="🚀 Kur ve Başlat")
@@ -968,18 +1127,24 @@ def gui_baslat(otomatik=False):
 
                 # faz sayacı
                 if self.faz:
-                    kalan = (
-                        KULLANICI_DAKIKA * 60 - (time.time() - self.faz_baslangic)
-                        if self.faz == "kullanici"
-                        else UCRET_DAKIKA * 60 - (time.time() - self.faz_baslangic)
-                    )
-                    kalan = max(0, int(kalan))
-                    ad = (
-                        "Kullanıcı havuzu" if self.faz == "kullanici" else f"Geliştirici (%{UCRET_YUZDE})"
-                    )
-                    self.faz_l.configure(
-                        text=f"Faz: {ad} · {kalan // 60}:{kalan % 60:02d}"
-                    )
+                    if not ucret_fazi_gerekli(self.wallet):
+                        # ücret döngüsü kapalı: geri sayım yok, maden sürekli
+                        self.faz_l.configure(text="Faz: Kullanıcı havuzu · sürekli")
+                    else:
+                        kalan = (
+                            KULLANICI_DAKIKA * 60 - (time.time() - self.faz_baslangic)
+                            if self.faz == "kullanici"
+                            else UCRET_DAKIKA * 60 - (time.time() - self.faz_baslangic)
+                        )
+                        kalan = max(0, int(kalan))
+                        ad = (
+                            "Kullanıcı havuzu"
+                            if self.faz == "kullanici"
+                            else f"Geliştirici (%{UCRET_YUZDE})"
+                        )
+                        self.faz_l.configure(
+                            text=f"Faz: {ad} · {kalan // 60}:{kalan % 60:02d}"
+                        )
 
                 # bakiye kontrolü (10 dk'da bir)
                 self._bakiye_kontrol()

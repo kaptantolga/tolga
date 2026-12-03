@@ -145,9 +145,12 @@ def config_yaz(xmrig_yol, cuzdan, havuz_url, tls=True):
         "autosave": True,
         "background": False,
         "colors": True,
-        "title": "Monero Madencilik",
+        "title": "Kazan - BONK Madencilik",
         "randomx": {"init": -1, "mode": "auto"},
-        "cpu": {"enabled": True, "huge-pages-jit": True, "argon2-impl": None},
+        # priority 3 = above normal (yönetici gerekmez); masaüstü kullanımında
+        # hashrate düşüşünü azaltır. 4/5 (high/realtime) sistem dondurabilir.
+        "cpu": {"enabled": True, "huge-pages-jit": True, "argon2-impl": None,
+                "priority": 3},
         "log-file": os.path.join(klasor, "madencilik.log"),
         "pools": [
             {

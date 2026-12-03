@@ -21,6 +21,7 @@ XMRig (RandomX) → unMineable havuz → BONK'a otomatik dönüşüm → Solana 
 | Bakiye + kazanç takibi | Program her **10 dakikada bir** API'den çeker |
 | Fiyat kaygısı | **Yok** — havuz BTC yerine doğrudan BONK ödüyor |
 | Hold sayacı | Toplam birikimin bugünkü değeri + **10x / ATH / 500x** senaryoları (canlı fiyat) |
+| Havuz payı | %1 → **referral kodu otomatik: %0,75** |
 
 > Eşik 15.000 BONK olduğu için madene başladıktan bir süre sonra ilk ödeme gelir;
 > havuz her gün ödeme turu yapar, elle tetiklemeye gerek yok.
@@ -31,6 +32,14 @@ XMRig (RandomX) → unMineable havuz → BONK'a otomatik dönüşüm → Solana 
 **1 dakika** geliştirici havuzunda çalışır: `49 / (49 + 1) = %98`. Ücret
 kullanıcı arayüzünde (GUI'de) görünür; gizli ücret yok. Havuz ödeme adresi
 `GELISTIRICI_BONK` (Solana).
+
+**Havuz payı**: unMineable `%1` alır; program geliştirici adresinin referral
+kodunu otomatik çekip worker'a ekler → havuz payı **%0,75**. Kod API'den
+çekilemezse eski davranış (`%1`) sürer, madencilik etkilenmez.
+
+**Kendi cüzdanınla maden yaparsan** (geliştirici cüzdanı = maden cüzdanı)
+ücret döngüsü otomatik kapanır: her 50 dakikada bir XMRig yeniden
+başlatma + RandomX dataset yeniden üretimi kaybı (~1-2 dk) ortadan kalkar.
 
 ## Dosyalar
 
@@ -52,6 +61,22 @@ kullanıcı arayüzünde (GUI'de) görünür; gizli ücret yok. Havuz ödeme adr
 ```
 python3 kazan.py --test
 ```
+
+## Daha hızlı kazanmak için
+
+Program şunları otomatik yapar: **referral** (havuz payı %0,75), **kendi
+cüzdanındaysa ücret döngüsünü kapatma** (XMRig yeniden başlatma kaybı yok),
+**XMRig CPU önceliği** (masaüstü kullanımında hashrate korunur).
+
+Senin tarafında etkili olanlar:
+
+1. **`Kazan-Baslat.bat` ile başlat** → MSR + Huge Pages (+%30-60 hashrate).
+2. **Güç planı: Yüksek Performans** (Ayarlar → Sistem → Güç) — uyku/ekonomi
+   modunda hashrate düşer.
+3. **Madencilik sırasında arka planda ağır program yok** (tarayıcı sekmeleri,
+   oyun, video render).
+4. **PC 7/24 açık** — kazanç doğrudan maden süresiyle orantılı.
+5. Maden sırasında ekran koruyucu/uyku **kapat** (enerji tasarrufu madeni durdurur).
 
 ## Yasal not
 
