@@ -74,6 +74,12 @@ jobs:
           set -euo pipefail
           git clone --depth 1 --branch v6.26.0 https://github.com/xmrig/xmrig.git xmrig
           git clone --depth 1 --branch v1.51.0 https://github.com/libuv/libuv.git libuv
+          # CMake 4.5'te strip POST_BUILD komutu (CMakeLists:255) hedefi
+          # bulamıyor ve configure'ı düşürüyor — bloğu atla, strip'i sonra elle yap.
+          sed -i 's|^if (CMAKE_CXX_COMPILER_ID MATCHES Clang AND CMAKE_BUILD_TYPE STREQUAL Release AND NOT CMAKE_GENERATOR STREQUAL Xcode)$|if (FALSE)|' xmrig/CMakeLists.txt
+          grep -c 'if (FALSE)' xmrig/CMakeLists.txt
+          # Teşhis: proje değişkenlerini configure loguna yaz
+          sed -i 's|^add_executable(|message(STATUS "DBG PN=[${PROJECT_NAME}] CPN=[${CMAKE_PROJECT_NAME}]")\nadd_executable(|' xmrig/CMakeLists.txt
 
       - name: libuv (statik, arm64)
         shell: bash
@@ -154,10 +160,16 @@ jobs:
             tail -n 40 "$LOG" | bas "build logu sonu"
             exit 1
           fi
-          test -f xmrig/build/xmrig
-          file xmrig/build/xmrig | grep -q "aarch64"
+          BIN="xmrig/build/xmrig"
+          if [ ! -f "$BIN" ]; then
+            BIN="$(find xmrig/build -maxdepth 1 -type f -perm -u+x | head -1)"
+          fi
+          test -n "$BIN" && test -f "$BIN"
+          file "$BIN" | grep -q "aarch64"
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          [ -x "$STRIP" ] && "$STRIP" "$BIN" || true
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp xmrig/build/xmrig android/app/src/main/jniLibs/arm64-v8a/libxmrig.so
+          cp "$BIN" android/app/src/main/jniLibs/arm64-v8a/libxmrig.so
           ls -la android/app/src/main/jniLibs/arm64-v8a/
           echo "::notice::libxmrig.so hazır: $(stat -c%s android/app/src/main/jniLibs/arm64-v8a/libxmrig.so) bayt"
 
