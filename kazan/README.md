@@ -18,7 +18,7 @@ XMRig (RandomX) → unMineable havuz → BONK'a otomatik dönüşüm → Solana 
 | Min. ödeme eşiği | **15.000 BONK** |
 | Ödeme sıklığı | Havuz günlük otomatik (eşik dolunca) |
 | Ağ ücreti | **Yok** (havuz ödemeleri ağa ücretsiz gönderiyor) |
-| Bakiye + kazanç takibi | Program her **10 dakikada bir** API'den çeker |
+| Bakiye + kazanç takibi | Program **her dakika** API'den çeker (canlı BONK/dk hızı) |
 | Fiyat kaygısı | **Yok** — havuz BTC yerine doğrudan BONK ödüyor |
 | Hold sayacı | Toplam birikimin bugünkü değeri + **10x / ATH / 500x** senaryoları (canlı fiyat) |
 | Havuz payı | %1 → **referral kodu otomatik: %0,75** |

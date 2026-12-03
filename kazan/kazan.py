@@ -5,7 +5,7 @@ KAZAN — Bilgisayarın Kazansın (BONK modu)
 Türkçe madencilik istemcisi · şeffaf %2 gelir paylaşımı
 
 Akış: XMRig (RandomX) → unMineable havuzu → otomatik BONK ödemesi (Solana).
-Bakiye program tarafından 10 dakikada bir API'den çekilir; ödeme havuzun
+Bakiye program tarafından her dakika API'den çekilir; ödeme havuzun
 kuralıdır (eşik 15.000 BONK, günlük otomatik, ağ ücreti yok).
 
 Modeller:
@@ -49,7 +49,8 @@ UCRET_DAKIKA = 1          # geliştirici havuzunda geçen süre (%2 ≈ 1/50)
 HAVUZ_URL = "rx.unmineable.com:443"
 HAVUZ_AD = "unMineable → BONK"
 ESIK_VARSAYILAN = 15000   # BONK (unMineable min. ödeme, Solana)
-BAKIYE_ARALIK = 600       # saniye — 10 dakikada bir bakiye kontrolü
+BAKIYE_ARALIK = 60        # saniye — dakikada bir bakiye kontrolü (canlı his)
+FIYAT_ARALIK = 600        # saniye — fiyat en az 10 dakikada bir (API limiti)
 REFERRAL_KOD = ""         # havuz payını düşürür: %1 → %0,75.
                           # Açılışta geliştirici adresinden OTOMATİK çekilir
                           # (ayar dosyasında "referral" anahtarıyla saklanır).
@@ -214,6 +215,16 @@ def oturum_kazanc(baslangic, simdi):
     eski = baslangic["bakiye"] + baslangic.get("odenen", 0)
     yeni = simdi["bakiye"] + simdi.get("odenen", 0)
     return yeni - eski
+
+
+def dakikada_kazanc(kazanc_bonk, gecen_saniye):
+    """Oturum kazancının dakikalık hızı (BONK/dk).
+
+    1 dakikadan kısa sürede anlamsız → None (GUI hızı göstermez).
+    """
+    if gecen_saniye < 60:
+        return None
+    return kazanc_bonk / (gecen_saniye / 60.0)
 
 
 def bakiye_cek(adres, zaman_asimi=15):
@@ -508,6 +519,15 @@ def testler():
         f"-> ayni={not ucret_fazi_gerekli(GELISTIRICI_BONK)}",
     )
 
+    # dakikalık kazanç hızı (canlı bakiye gösterimi)
+    kontrol(
+        "16b dakikada kazanc hizi",
+        dakikada_kazanc(25.0, 300.0) == 5.0
+        and dakikada_kazanc(10.0, 59.0) is None
+        and dakikada_kazanc(0.0, 60.0) == 0.0,
+        f"-> {dakikada_kazanc(25.0, 300.0)} BONK/dk",
+    )
+
     # referral worker'a ekleniyor mu?
     global REFERRAL_KOD
     eski_kod = REFERRAL_KOD
@@ -557,6 +577,8 @@ def gui_baslat(otomatik=False):
             self.oturum_bas = None   # ilk bakiye anındaki (bakiye+ödenen) tabanı
             self.fiyat = None        # son başarılı BONK fiyatı (hold sayacı)
             self._fiyat_geldi = False
+            self._son_fiyat_zaman = 0.0   # fiyat en az 10 dk'da bir
+            self._son_bakiye_hata = 0.0   # hata mesajı en az 5 dk'da bir
             self.ayar = ayar_yukle(self.klasor)
             # referral kodu: kayıtlıysa anında kullan, her açılışta tazele
             global REFERRAL_KOD
@@ -644,7 +666,7 @@ def gui_baslat(otomatik=False):
             )
             self.faz_l.grid(row=0, column=6, padx=6, sticky="e")
 
-            # bakiye (10 dakikada bir API kontrolü)
+            # bakiye (dakikada bir API kontrolü)
             self.bakiye_l = tk.Label(
                 f3, text="Bakiye: — BONK", bg="#1e1e2e", fg="#c678dd",
                 font=("Consolas", 10, "bold"),
@@ -835,8 +857,13 @@ def gui_baslat(otomatik=False):
                         "(kendine ödüyorsun; maden hiç durmaz)"
                     )
                 self._ucret_etiketi_guncelle()
+                aralik_msj = (
+                    "her dakika"
+                    if BAKIYE_ARALIK < 120
+                    else f"her {BAKIYE_ARALIK // 60} dakikada bir"
+                )
                 self._mesaj(
-                    f"Bakiye her {BAKIYE_ARALIK // 60} dakikada bir kontrol edilir; "
+                    f"Bakiye {aralik_msj} kontrol edilir; "
                     f"ödeme eşiği {ESIK_VARSAYILAN:g} BONK"
                 )
             except Exception as e:
@@ -928,7 +955,7 @@ def gui_baslat(otomatik=False):
             else:
                 self._mesaj("✅ Kullanıcı havuzu — kazanç sana")
 
-        # ---------- bakiye (unMineable API, 10 dk'da bir) ----------
+        # ---------- bakiye (unMineable API, dakikada bir) ----------
         def havuz_paneli_ac(self):
             adres = self.cuzdan_e.get().strip()
             if not gecerli_solana(adres):
@@ -939,7 +966,7 @@ def gui_baslat(otomatik=False):
             webbrowser.open(panel_url(adres))
 
         def bakiye_simdi(self):
-            """Kullanıcı isterse anlık bakiye sorgusu (10 dk beklemeden)."""
+            """Kullanıcı isterse anlık bakiye sorgusu (1 dk beklemeden)."""
             if not self.wallet:
                 messagebox.showinfo("Madencilik yok", "Önce 'Kur ve Başlat' deyin.")
                 return
@@ -962,10 +989,13 @@ def gui_baslat(otomatik=False):
                 self.q.put(("BAKIYE", veri))
             except Exception as e:
                 self.q.put(("BAKIYE_HATA", str(e)))
-            # fiyat ayrı sorgu — bakiyeyi engellemez, gelmezse yedekle devam
-            fiyat = fiyat_cek()
-            if fiyat:
-                self.q.put(("FIYAT", fiyat))
+            # fiyat ayrı sorgu — bakiyeyi engellemez, gelmezse yedekle devam.
+            # bakiye her dakika; fiyat API limiti için en az 10 dakikada bir.
+            if time.time() - self._son_fiyat_zaman >= FIYAT_ARALIK:
+                self._son_fiyat_zaman = time.time()
+                fiyat = fiyat_cek()
+                if fiyat:
+                    self.q.put(("FIYAT", fiyat))
             # referral henüz yoksa dene (havuz payı %1 → %0,75)
             if not REFERRAL_KOD:
                 kod = referral_cek(GELISTIRICI_BONK)
@@ -991,8 +1021,16 @@ def gui_baslat(otomatik=False):
 
             # oturum kazancı tabanı: ilk sorguda kur, sonra koru
             if self.oturum_bas is None:
-                self.oturum_bas = {"bakiye": veri["bakiye"], "odenen": veri["odenen"]}
+                self.oturum_bas = {
+                    "bakiye": veri["bakiye"],
+                    "odenen": veri["odenen"],
+                    "zaman": time.time(),
+                }
             kazanc = oturum_kazanc(self.oturum_bas, veri)
+            hiz = dakikada_kazanc(
+                kazanc, time.time() - self.oturum_bas.get("zaman", time.time())
+            )
+            hiz_msj = f" (≈{hiz:,.1f} BONK/dk)" if hiz is not None else ""
 
             # son ödeme zamanı (ms epoch veya None)
             son_od = veri.get("son_odeme")
@@ -1005,7 +1043,7 @@ def gui_baslat(otomatik=False):
 
             self.kazanc_l.configure(
                 text=(
-                    f"Bu oturum: {kazanc:+,.4f} BONK · "
+                    f"Bu oturum: {kazanc:+,.4f} BONK{hiz_msj} · "
                     f"Toplam ödenen: {veri['odenen']:,.2f} BONK · "
                     f"Son ödeme: {od_str}"
                 )
@@ -1063,13 +1101,21 @@ def gui_baslat(otomatik=False):
                         self.indiriyor = False
                         self._gercek_baslat()
                     elif isinstance(m, tuple) and m[0] == "BAKIYE":
-                        self._bakiye_goster(m[1])
-                        self._mesaj(
-                            f"💰 Bakiye: {m[1]['bakiye']:,.2f} BONK "
-                            f"(eşik {m[1]['esik']})"
+                        eski_b = (
+                            self.bakiye_veri["bakiye"] if self.bakiye_veri else None
                         )
+                        self._bakiye_goster(m[1])
+                        # dakikalık sorguda log spam olmasın: sadece değişince yaz
+                        if eski_b is None or m[1]["bakiye"] != eski_b:
+                            self._mesaj(
+                                f"💰 Bakiye: {m[1]['bakiye']:,.2f} BONK "
+                                f"(eşik {m[1]['esik']})"
+                            )
                     elif isinstance(m, tuple) and m[0] == "BAKIYE_HATA":
-                        self._mesaj(f"Bakiye sorgusu başarısız: {m[1]}")
+                        # dakikalık sorguda hata mesajı en fazla 5 dakikada bir
+                        if time.time() - self._son_bakiye_hata >= 300:
+                            self._son_bakiye_hata = time.time()
+                            self._mesaj(f"Bakiye sorgusu başarısız: {m[1]}")
                     elif isinstance(m, tuple) and m[0] == "FIYAT":
                         self.fiyat = m[1]
                         if not self._fiyat_geldi:
@@ -1146,7 +1192,7 @@ def gui_baslat(otomatik=False):
                             text=f"Faz: {ad} · {kalan // 60}:{kalan % 60:02d}"
                         )
 
-                # bakiye kontrolü (10 dk'da bir)
+                # bakiye kontrolü (dakikada bir)
                 self._bakiye_kontrol()
 
             self._durum_guncelle()
