@@ -80,6 +80,14 @@ jobs:
           grep -c 'if (FALSE)' xmrig/CMakeLists.txt
           # Teşhis: proje değişkenlerini configure loguna yaz
           sed -i 's|^add_executable(|message(STATUS "DBG PN=[${PROJECT_NAME}] CPN=[${CMAKE_PROJECT_NAME}]")\nadd_executable(|' xmrig/CMakeLists.txt
+          # Android'de pthread/rt yok (bionic'de libc içinde) — NDK lld
+          # "-lpthread/-lrt" bulamıyor → satırı düzelt + boş yedek arşiv koy
+          sed -i 's|set(EXTRA_LIBS pthread rt dl log)|set(EXTRA_LIBS dl log)|' xmrig/CMakeLists.txt
+          grep -q 'set(EXTRA_LIBS dl log)' xmrig/CMakeLists.txt
+          AR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          mkdir -p "$HOME/uv/lib"
+          "$AR" rcs "$HOME/uv/lib/libpthread.a"
+          "$AR" rcs "$HOME/uv/lib/librt.a"
 
       - name: libuv (statik, arm64)
         shell: bash
@@ -151,7 +159,7 @@ jobs:
             -DWITH_MSR=OFF \
             -DWITH_DMI=OFF \
             -DWITH_BENCHMARK=OFF \
-            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > "$LOG" 2>&1; then
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -L$HOME/uv/lib" > "$LOG" 2>&1; then
             hata_teshis
             exit 1
           fi
