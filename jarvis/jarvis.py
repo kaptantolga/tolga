@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Yarınki Ben — masaüstü sohbet (Arena API). v2: hata günlüğü + sağlam başlatma."""
+"""Yarınki Ben — masaüstü sohbet (Arena API). v5: akışlı cevap + doğal Türkçe ses."""
 import json
 import os
 import sys
 import threading
+import time
 import traceback
 import urllib.request
 import urllib.error
@@ -18,6 +19,8 @@ DEFAULT_CFG = {
     "key": "",
     "base": "https://api.arena.ai/v1",
     "model": "coding-router-preview",
+    "voice": "tr-TR-AhmetNeural",  # doğal Türkçe ses (edge-tts)
+    "max_tokens": 500,
 }
 
 PERSONA = (
@@ -54,15 +57,10 @@ def save_cfg(cfg):
         json.dump(cfg, f, ensure_ascii=False, indent=2)
 
 
-def api_chat(messages, cfg):
-    payload = json.dumps({
-        "model": cfg["model"],
-        "messages": messages,
-        "stream": False,
-    }).encode("utf-8")
+def _request(cfg, payload):
     req = urllib.request.Request(
         cfg["base"].rstrip("/") + "/chat/completions",
-        data=payload,
+        data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + cfg["key"].strip(),
@@ -72,24 +70,109 @@ def api_chat(messages, cfg):
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/126.0.0.0 Safari/537.36"
             ),
-            "Accept": "application/json",
+            "Accept": "text/event-stream, application/json",
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
-        data = json.load(r)
+    return urllib.request.urlopen(req, timeout=180)
+
+
+def api_chat_stream(messages, cfg, on_delta):
+    """SSE akışı; tam metni döndürür, parçaları on_delta'ya verir."""
+    payload = {
+        "model": cfg["model"],
+        "messages": messages,
+        "stream": True,
+        "max_tokens": int(cfg.get("max_tokens") or 500),
+    }
+    resp = _request(cfg, payload)
+    parts = []
+    with resp:
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                obj = json.loads(data)
+            except Exception:
+                continue
+            choices = obj.get("choices") or []
+            if not choices:
+                continue
+            delta = (choices[0].get("delta") or {}).get("content") or ""
+            if delta:
+                parts.append(delta)
+                on_delta(delta)
+    return "".join(parts)
+
+
+def api_chat(messages, cfg):
+    payload = {
+        "model": cfg["model"],
+        "messages": messages,
+        "stream": False,
+        "max_tokens": int(cfg.get("max_tokens") or 500),
+    }
+    resp = _request(cfg, payload)
+    with resp:
+        data = json.load(resp)
     return data["choices"][0]["message"]["content"]
 
 
-def speak(text):
+def _speak_edge(text, voice):
+    """Microsoft doğal Türkçe ses (edge-tts) + pygame çalma."""
+    import asyncio
+    import tempfile
+    import uuid
+    import edge_tts
+    import pygame
+
+    path = os.path.join(tempfile.gettempdir(), "yb_%s.mp3" % uuid.uuid4().hex[:8])
+
+    async def gen():
+        tts = edge_tts.Communicate(text, voice)
+        await tts.save(path)
+
+    asyncio.run(gen())
+    pygame.mixer.init()
+    pygame.mixer.music.load(path)
+    pygame.mixer.music.play()
+    while pygame.mixer.music.get_busy():
+        time.sleep(0.15)
+    pygame.mixer.quit()
     try:
-        import pyttsx3
-        engine = pyttsx3.init()
-        engine.setProperty("rate", 185)
-        engine.say(text)
-        engine.runAndWait()
-    except BaseException:
-        pass  # ses yoksa sessiz devam
+        os.remove(path)
+    except Exception:
+        pass
+
+
+def _speak_sapi(text):
+    import pyttsx3
+    engine = pyttsx3.init()
+    # Türkçe ses varsa onu seç
+    for v in engine.getProperty("voices") or []:
+        if "tr" in (v.id or "").lower() or "turkish" in (v.name or "").lower():
+            engine.setProperty("voice", v.id)
+            break
+    engine.setProperty("rate", 175)
+    engine.say(text)
+    engine.runAndWait()
+
+
+def speak(text, cfg):
+    # 1. doğal Türkçe ses; olmazsa Windows SAPI'ye düş
+    try:
+        _speak_edge(text, cfg.get("voice") or "tr-TR-AhmetNeural")
+        return
+    except BaseException as e:
+        log_error("edge-tts", e)
+    try:
+        _speak_sapi(text)
+    except BaseException as e:
+        log_error("sapi", e)
 
 
 class App:
@@ -98,6 +181,7 @@ class App:
         self.cfg = cfg
         self.messages = [{"role": "system", "content": PERSONA}]
         self.busy = False
+        self.streaming = False
 
         root.title("Yarınki Ben")
         root.geometry("760x560")
@@ -143,7 +227,8 @@ class App:
             if not text:
                 return
             self.entry.delete(0, "end")
-            self._append("Sen: " + text + "\n\n")
+            self._append("Sen: " + text + "\n\nYarınki Ben: ")
+            self.streaming = True
             self.messages.append({"role": "user", "content": text})
             self.busy = True
             self.btn.configure(state="disabled", text="…")
@@ -152,37 +237,46 @@ class App:
             log_error("send", e)
             messagebox.showerror("Hata", "Gönderme hatası:\n%s" % e)
 
+    def _delta(self, d):
+        self.root.after(0, self._append, d)
+
     def _worker(self):
+        reply = ""
         try:
-            reply = api_chat(self.messages, self.cfg)
+            reply = api_chat_stream(self.messages, self.cfg, self._delta)
+            if not reply.strip():
+                reply = api_chat(self.messages, self.cfg)
+                self.root.after(0, self._append, reply)
         except urllib.error.HTTPError as e:
             try:
                 body = e.read().decode("utf-8", "replace")[:300]
             except Exception:
                 body = ""
             reply = "[HTTP %s — anahtar/model kontrol: %s]" % (e.code, body)
+            self.root.after(0, self._append, reply)
         except BaseException as e:
             log_error("worker", e)
             reply = "[Bağlantı hatası: %s]" % e
-        try:
-            self.messages.append({"role": "assistant", "content": reply})
-            self.root.after(0, self._done, reply)
-        except BaseException as e:
-            log_error("worker-after", e)
+            self.root.after(0, self._append, reply)
+        finally:
+            try:
+                self.messages.append({"role": "assistant", "content": reply})
+                self.root.after(0, self._done, reply)
+            except BaseException as e:
+                log_error("worker-after", e)
 
     def _done(self, reply):
         try:
-            self._append("Yarınki Ben: " + reply + "\n\n")
+            self._append("\n\n")
         except BaseException as e:
             log_error("done-append", e)
         self.busy = False
         self.btn.configure(state="normal", text="Gönder")
-        # ses ana iş parçacığında — COM/pyttsx3 arka planda çökmesin
-        self.root.after(50, lambda: speak(reply))
+        # ses ana iş parçacığında değil; ayrı thread — arayüz donmasın
+        threading.Thread(target=speak, args=(reply, self.cfg), daemon=True).start()
 
 
 def startup(root):
-    """Mainloop başladıktan sonra çalışır — pencere asla erken kapanmaz."""
     cfg = load_cfg()
     if not cfg.get("key"):
         try:
@@ -205,16 +299,10 @@ def startup(root):
             save_cfg(cfg)
         except BaseException as e:
             log_error("save-cfg", e)
-            messagebox.showwarning(
-                "Uyarı",
-                "Anahtar kaydedilemedi, yine de kullanılacak.\nHata: %s" % e,
-                parent=root,
-            )
     App(root, cfg)
 
 
 def main():
-    # Global hata yakalayıcı — pencere konsolsuz bile olsa hata dosyaya düşer
     def excepthook(t, v, tb):
         log_error("global", v)
         try:
@@ -230,7 +318,6 @@ def main():
     root.title("Yarınki Ben")
     root.protocol("WM_DELETE_WINDOW", root.destroy)
 
-    # tkinter callback hataları da hata.log'a düşsün
     def callback_exception(t, v, tb):
         log_error("callback", v)
         try:

@@ -26,7 +26,7 @@ jobs:
 
       - name: Bağımlılıklar
         shell: bash
-        run: pip install pyinstaller pyttsx3
+        run: pip install pyinstaller pyttsx3 edge-tts pygame
 
       - name: PyInstaller
         shell: bash
