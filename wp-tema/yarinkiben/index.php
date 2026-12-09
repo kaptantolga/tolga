@@ -5,6 +5,8 @@ $ybk = [
     'welcome' => get_option('ybk_welcome', '// BAĞLANTI KURULDU — BİR ŞEY YAZ'),
     'accent'  => get_option('ybk_accent', '#00e5ff'),
 ];
+$ybk_bio = trim((string) get_option('ybk_bio', ''));
+if ($ybk_bio === '') { $ybk_bio = YBK_BIO_DEFAULT; }
 get_header();
 ?>
 <style>:root { --acc: <?php echo esc_attr($ybk['accent']); ?>; }</style>
@@ -16,6 +18,7 @@ get_header();
       <small><?php echo esc_html($ybk['tagline']); ?></small>
     </div>
     <div class="ybk-tools">
+      <button class="ybk-tool" id="ybkBioBtn" title="Karakterin biyografisi">BİYOGRAFİ</button>
       <button class="ybk-tool" id="ybkExport" title="Sohbeti indir">↓ KAYDET</button>
       <button class="ybk-tool" id="ybkClear" title="Sohbeti temizle">× TEMİZLE</button>
     </div>
@@ -30,6 +33,16 @@ get_header();
     <span class="ybk-prompt">&gt;</span>
     <input class="ybk-in" id="ybkIn" placeholder="mesajını yaz..." autocomplete="off">
     <button class="ybk-go" id="ybkGo">Gönder</button>
+  </div>
+</div>
+
+<div class="ybk-modal" id="ybkBio" hidden>
+  <div class="ybk-modal-card">
+    <div class="ybk-modal-hd">
+      <b>// BİYOGRAFİ — YARINKİ BEN</b>
+      <button id="ybkBioX">×</button>
+    </div>
+    <div class="ybk-modal-bd"><?php echo nl2br(esc_html($ybk_bio)); ?></div>
   </div>
 </div>
 <script>
@@ -195,6 +208,12 @@ get_header();
     a.click();
     URL.revokeObjectURL(a.href);
   };
+
+  /* ---- biyografi penceresi ---- */
+  var bio = document.getElementById('ybkBio');
+  document.getElementById('ybkBioBtn').onclick = function () { bio.hidden = false; };
+  document.getElementById('ybkBioX').onclick = function () { bio.hidden = true; };
+  bio.onclick = function (e) { if (e.target === bio) bio.hidden = true; };
 
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });

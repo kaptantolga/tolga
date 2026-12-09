@@ -146,6 +146,24 @@ body {
 .ybk-go:hover { background: rgba(0, 229, 255, .12); box-shadow: 0 0 14px rgba(0, 229, 255, .3); }
 .ybk-go:disabled { opacity: .4; cursor: wait; box-shadow: none; }
 
+/* ---------- biyografi penceresi ---------- */
+.ybk-modal { position: fixed; inset: 0; background: rgba(3, 5, 10, .82);
+  display: flex; align-items: center; justify-content: center; z-index: 999;
+  animation: ybk-in .2s ease-out; padding: 20px; }
+.ybk-modal[hidden] { display: none; }
+.ybk-modal-card { background: var(--panel); border: 1px solid var(--acc);
+  box-shadow: 0 0 40px rgba(0, 229, 255, .18);
+  max-width: 640px; width: 100%; max-height: 80vh; display: flex; flex-direction: column;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); }
+.ybk-modal-hd { display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px; border-bottom: 1px solid var(--line);
+  font-family: Consolas, monospace; font-size: 12px; letter-spacing: 2px; color: var(--acc); }
+.ybk-modal-hd button { background: none; border: 1px solid var(--line); color: var(--dim);
+  width: 30px; height: 30px; cursor: pointer; font-size: 16px; }
+.ybk-modal-hd button:hover { color: var(--acc); border-color: var(--acc); }
+.ybk-modal-bd { padding: 20px 22px; overflow-y: auto; font-size: 14.5px; line-height: 1.75;
+  color: var(--tx); }
+
 /* ---------- mobil ---------- */
 @media (max-width: 640px) {
   .ybk-hd { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
