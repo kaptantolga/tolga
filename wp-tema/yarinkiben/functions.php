@@ -153,6 +153,9 @@ function ybk_chat() {
     $bio = trim((string) get_option('ybk_bio', ''));
     if ($bio === '') { $bio = YBK_BIO_DEFAULT; }
     $persona .= "\n\n### Kendi biyografin (seni tanımlar; sorulursa paylaş):\n" . $bio;
+    $persona .= "\n\n### Kod yeteneği\nKod istenince şu biçimde kod bloğu yaz: ```js, ```python veya ```html. "
+        . "Bloklar çalıştırılabilir ve hatasız olsun — kullanıcı «ÇALIŞTIR»a basınca tarayıcıda güvenle çalışır. "
+        . "Kod yazdınca kısa bir açıklama da ekle.";
     array_unshift($messages, ['role' => 'system', 'content' => $persona]);
 
     $model = trim((string) get_option('ybk_model', 'coding-router-preview'));

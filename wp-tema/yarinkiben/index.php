@@ -62,6 +62,16 @@ get_header();
 
 <input type="file" id="ybkFile" accept="image/*" style="display:none">
 
+<div class="ybk-term" id="ybkTerm" hidden>
+  <div class="ybk-termhd">
+    <b>// KOD TERMİNALİ</b>
+    <span id="ybkTermSt">HAZIR</span>
+    <button id="ybkTermX" title="Kapat">×</button>
+  </div>
+  <div class="ybk-termout" id="ybkTermOut"></div>
+  <iframe id="ybkTermFrame" class="ybk-termframe" hidden sandbox="allow-scripts"></iframe>
+</div>
+
 <div class="ybk-modal" id="ybkBio" hidden>
   <div class="ybk-modal-card">
     <div class="ybk-modal-hd">
@@ -132,7 +142,10 @@ get_header();
     var h = load();
     h.forEach(function (m) {
       if (m.role === 'user') add('ybk-me', m.content);
-      else if (m.role === 'assistant') add('ybk-ai', m.content, (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
+      else if (m.role === 'assistant') {
+        var d = add('ybk-ai', '', (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
+        renderAI(d.querySelector('.ybk-body'), m.content);
+      }
     });
     if (h.length) document.getElementById('ybkWelcome').style.display = 'none';
     history = h;
@@ -233,7 +246,8 @@ get_header();
       typing(false);
       history.push({role: 'assistant', content: full}); save();
       busy = false; go.disabled = false; setState(false);
-      speak(full);
+      renderAI(ai, full);
+      speak(full.replace(/```[\s\S]*?```/g, ' — kod bloğu — '));
       inp.focus();
     }).catch(function (e) {
       typing(false);
@@ -434,6 +448,135 @@ get_header();
       pre.hidden = false;
     });
   };
+
+  /* ---- kod terminali ---- */
+  var term = document.getElementById('ybkTerm');
+  var termOut = document.getElementById('ybkTermOut');
+  var termSt = document.getElementById('ybkTermSt');
+  var termFr = document.getElementById('ybkTermFrame');
+
+  function termLine(txt, cls) {
+    var d = document.createElement('div');
+    d.className = 'ybk-termline ' + (cls || '');
+    d.textContent = String(txt);
+    termOut.appendChild(d);
+    termOut.scrollTop = termOut.scrollHeight;
+  }
+  document.getElementById('ybkTermX').onclick = function () {
+    term.hidden = true;
+    try { termFr.srcdoc = ''; } catch (e) {}
+  };
+  window.addEventListener('message', function (e) {
+    if (e.data && e.data.ybkOut !== undefined) termLine(e.data.ybkOut, '');
+  });
+
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = res;
+      s.onerror = function () { rej(new Error('yüklenemedi: ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function sandboxDoc(code) {
+    code = String(code).replace(/<\/script/gi, '<\\/script');
+    return '<!doctype html><meta charset="utf-8">' +
+      '<style>body{background:#05070d;color:#d7e0ee;font:13px Consolas,monospace;margin:0;padding:10px}</style>' +
+      '<script>' +
+      'function send(t){parent.postMessage({ybkOut:String(t)}, "*");}' +
+      'console.log=function(){send(Array.prototype.slice.call(arguments).map(String).join(" "));};' +
+      'console.info=console.warn=console.error=console.log;' +
+      'window.onerror=function(m){send("HATA: "+m);};' +
+      'try{' + code + '}catch(e){send("HATA: "+e.message);}' +
+      '<\/script>';
+  }
+
+  function runPy(code) {
+    termLine('$ python', 'sys');
+    termSt.textContent = 'PYTHON YÜKLENİYOR…';
+    termFr.hidden = true;
+    try { termFr.srcdoc = ''; } catch (e) {}
+    loadScript('https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js')
+      .then(function () { return window.loadPyodide(); })
+      .then(function (py) {
+        termSt.textContent = 'ÇALIŞIYOR';
+        py.setStdout({batched: function (s) { termLine(s, ''); }});
+        py.setStderr({batched: function (s) { termLine(s, 'err'); }});
+        return py.runPythonAsync(code);
+      })
+      .then(function (r) {
+        if (typeof r === 'string' || typeof r === 'number' || typeof r === 'boolean') {
+          termLine(String(r), '');
+        } else if (r && r.toString && r.toString() !== '[object Object]') {
+          termLine(r.toString(), '');
+          if (r.destroy) r.destroy();
+        }
+        termLine('$ bitti', 'sys');
+        termSt.textContent = 'HAZIR';
+      })
+      .catch(function (e) {
+        termLine('HATA: ' + (e.message || e), 'err');
+        termSt.textContent = 'HATA';
+      });
+  }
+
+  function runCode(lang, code) {
+    term.hidden = false;
+    termOut.innerHTML = '';
+    lang = (lang || '').toLowerCase();
+    if (lang === 'python' || lang === 'py') {
+      runPy(code);
+    } else if (lang === 'html') {
+      termLine('$ html', 'sys');
+      termSt.textContent = 'ÇALIŞIYOR';
+      termFr.hidden = false;
+      termFr.srcdoc = code;
+      setTimeout(function () { termSt.textContent = 'HAZIR'; }, 500);
+    } else {
+      termLine('$ node', 'sys');
+      termSt.textContent = 'ÇALIŞIYOR';
+      termFr.hidden = false;
+      termFr.srcdoc = sandboxDoc(code);
+      setTimeout(function () { termSt.textContent = 'HAZIR'; }, 700);
+    }
+  }
+
+  function makeCodeBlock(lang, code) {
+    var wrap = document.createElement('div');
+    wrap.className = 'ybk-cb';
+    var hd = document.createElement('div');
+    hd.className = 'ybk-cbhd';
+    var lg = document.createElement('span');
+    lg.textContent = (lang || 'kod').toUpperCase();
+    var btn = document.createElement('button');
+    btn.className = 'ybk-run';
+    btn.textContent = '▶ ÇALIŞTIR';
+    btn.onclick = function () { runCode(lang, code); };
+    hd.appendChild(lg);
+    hd.appendChild(btn);
+    var pre = document.createElement('pre');
+    var cd = document.createElement('code');
+    cd.textContent = code;
+    pre.appendChild(cd);
+    wrap.appendChild(hd);
+    wrap.appendChild(pre);
+    return wrap;
+  }
+
+  function renderAI(el, text) {
+    if (!el) return;
+    el.innerHTML = '';
+    var re = /```(\w*)\n([\s\S]*?)```/g;
+    var last = 0, m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      el.appendChild(makeCodeBlock(m[1] || 'kod', m[2]));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
 
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
