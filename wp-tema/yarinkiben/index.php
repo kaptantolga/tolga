@@ -28,13 +28,23 @@ get_header();
   </div>
 
   <div class="ybk-log" id="ybkLog">
-    <div class="ybk-hint" id="ybkWelcome"><?php echo esc_html($ybk['welcome']); ?></div>
+    <div class="ybk-hero" id="ybkHero">
+      <div class="ybk-mark">YB</div>
+      <div class="ybk-hint" id="ybkWelcome"><?php echo esc_html($ybk['welcome']); ?></div>
+    </div>
   </div>
 
   <div class="ybk-pre" id="ybkPre" hidden>
     <img id="ybkPreImg" alt="">
     <span>GÖRSEL HAZIR — GÖNDERE BAS</span>
     <button id="ybkPreX" title="Görseli kaldır">×</button>
+  </div>
+
+  <div class="ybk-sugs" id="ybkSugs">
+    <button class="ybk-sug">Merhaba, kendini anlat</button>
+    <button class="ybk-sug">Bana kısa bir şiir yaz</button>
+    <button class="ybk-sug">Yarınki Ben kitabını özetle</button>
+    <button class="ybk-sug">Python'da küçük bir örnek çalıştır</button>
   </div>
 
   <div class="ybk-ft">
@@ -148,7 +158,10 @@ get_header();
         renderAI(d.querySelector('.ybk-body'), m.content);
       }
     });
-    if (h.length) document.getElementById('ybkWelcome').style.display = 'none';
+    if (h.length) {
+      var hr0 = document.getElementById('ybkHero'); if (hr0) hr0.style.display = 'none';
+      document.getElementById('ybkSugs').style.display = 'none';
+    }
     history = h;
   }
 
@@ -180,7 +193,8 @@ get_header();
     inp.value = '';
     if (window.speechSynthesis) speechSynthesis.cancel();
     busy = true; go.disabled = true; setState(true);
-    document.getElementById('ybkWelcome').style.display = 'none';
+    var hr = document.getElementById('ybkHero'); if (hr) hr.style.display = 'none';
+    document.getElementById('ybkSugs').style.display = 'none';
 
     var meDiv = add('ybk-me', text);
     var apiContent = text;
@@ -265,11 +279,16 @@ get_header();
     if (!confirm('Sohbet silinsin mi?')) return;
     history = []; save();
     log.innerHTML = '';
+    var hr = document.createElement('div');
+    hr.className = 'ybk-hero'; hr.id = 'ybkHero';
+    var mk = document.createElement('div');
+    mk.className = 'ybk-mark'; mk.textContent = 'YB';
     var w = document.createElement('div');
-    w.className = 'ybk-hint';
-    w.id = 'ybkWelcome';
+    w.className = 'ybk-hint'; w.id = 'ybkWelcome';
     w.textContent = CFG.welcome;
-    log.appendChild(w);
+    hr.appendChild(mk); hr.appendChild(w);
+    log.appendChild(hr);
+    document.getElementById('ybkSugs').style.display = '';
   };
 
   document.getElementById('ybkExport').onclick = function () {
@@ -581,6 +600,14 @@ get_header();
     }
     if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
   }
+
+  document.getElementById('ybkSugs').addEventListener('click', function (e) {
+    var b = e.target;
+    while (b && b !== this && String(b.className).indexOf('ybk-sug') === -1) b = b.parentNode;
+    if (!b || b === this) return;
+    inp.value = b.textContent.trim();
+    send();
+  });
 
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
