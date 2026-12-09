@@ -167,8 +167,50 @@ function ybk_chat() {
     wp_die();
 }
 
+/* ---------- Teşhis: admin-ajax.php?action=ybk_test ---------- */
+add_action('wp_ajax_nopriv_ybk_test', 'ybk_test');
+add_action('wp_ajax_ybk_test', 'ybk_test');
+
+function ybk_test() {
+    header('Content-Type: application/json; charset=utf-8');
+    $key = trim((string) get_option('ybk_api_key', ''));
+    $out = [
+        'tema'        => 'Yarınki Ben v3.0',
+        'anahtar'     => $key !== '' ? ('VAR (' . strlen($key) . ' karakter)') : 'YOK',
+        'model'       => (string) get_option('ybk_model', '(kayıtlı değil — varsayılan: coding-router-preview)'),
+        'limit'       => (int) get_option('ybk_rate', 15),
+        'persona'     => strlen((string) get_option('ybk_persona', '')) . ' karakter',
+        'php'         => PHP_VERSION,
+        'curl'        => function_exists('curl_init') ? 'VAR' : 'YOK',
+    ];
+    if ($key !== '' && function_exists('curl_init')) {
+        $t = microtime(true);
+        $ch = curl_init('https://api.arena.ai/v1/models');
+        curl_setopt_array($ch, [
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $key,
+                'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+        ]);
+        $resp = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+        $out['api_http'] = $code;
+        $out['api_ms']   = (int) round((microtime(true) - $t) * 1000);
+        if ($err) { $out['api_hata'] = $err; }
+        if ($resp) { $out['api_ilk_120'] = substr((string) $resp, 0, 120); }
+    }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    wp_die();
+}
+
 /* ---------- Tema desteği ---------- */
 add_theme_support('title-tag');
 add_action('wp_enqueue_scripts', function () {
-    wp_enqueue_style('ybk', get_stylesheet_uri(), [], '3.0');
+    $css = get_stylesheet_directory() . '/style.css';
+    $ver = file_exists($css) ? filemtime($css) : '4.0';
+    wp_enqueue_style('ybk', get_stylesheet_uri(), [], $ver);
 });
