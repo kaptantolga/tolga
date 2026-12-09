@@ -1,16 +1,29 @@
-<?php get_header(); ?>
+<?php
+$ybk = [
+    'title'   => get_option('ybk_title', 'Yarınki Ben'),
+    'tagline' => get_option('ybk_tagline', 'BİR BİREYİN KENDİNE MEKTUPLARI'),
+    'welcome' => get_option('ybk_welcome', '// BAĞLANTI KURULDU — BİR ŞEY YAZ'),
+    'accent'  => get_option('ybk_accent', '#00e5ff'),
+];
+get_header();
+?>
+<style>:root { --acc: <?php echo esc_attr($ybk['accent']); ?>; }</style>
 <div class="ybk-wrap">
   <div class="ybk-hd">
     <div class="ybk-av">YB</div>
     <div class="ybk-id">
-      <b>Yarınki Ben</b>
-      <small>BİR BİREYİN KENDİNE MEKTUPLARI</small>
+      <b><?php echo esc_html($ybk['title']); ?></b>
+      <small><?php echo esc_html($ybk['tagline']); ?></small>
+    </div>
+    <div class="ybk-tools">
+      <button class="ybk-tool" id="ybkExport" title="Sohbeti indir">↓ KAYDET</button>
+      <button class="ybk-tool" id="ybkClear" title="Sohbeti temizle">× TEMİZLE</button>
     </div>
     <div class="ybk-st" id="ybkSt"><span class="ybk-dot"></span><span id="ybkStTx">ÇEVRİMİÇİ</span></div>
   </div>
 
   <div class="ybk-log" id="ybkLog">
-    <div class="ybk-hint">// BAĞLANTI KURULDU — BİR ŞEY YAZ</div>
+    <div class="ybk-hint" id="ybkWelcome"><?php echo esc_html($ybk['welcome']); ?></div>
   </div>
 
   <div class="ybk-ft">
@@ -21,6 +34,7 @@
 </div>
 <script>
 (function () {
+  var CFG = <?php echo wp_json_encode($ybk); ?>;
   var log = document.getElementById('ybkLog');
   var inp = document.getElementById('ybkIn');
   var go  = document.getElementById('ybkGo');
@@ -28,15 +42,29 @@
   var stx = document.getElementById('ybkStTx');
   var busy = false;
   var history = [];
+  var STORE = 'ybk_history_v1';
+
+  /* ---- geçmiş: localStorage ---- */
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(history)); } catch (e) {} }
+  function load() {
+    try { var h = JSON.parse(localStorage.getItem(STORE) || '[]'); return Array.isArray(h) ? h : []; }
+    catch (e) { return []; }
+  }
 
   function now() {
     var d = new Date();
     return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
 
-  function add(cls, text) {
+  function add(cls, text, tag) {
     var d = document.createElement('div');
     d.className = 'ybk-msg ' + cls;
+    if (tag) {
+      var tg = document.createElement('span');
+      tg.className = 'ybk-tag';
+      tg.textContent = tag;
+      d.appendChild(tg);
+    }
     var body = document.createElement('span');
     body.className = 'ybk-body';
     body.textContent = text;
@@ -47,7 +75,17 @@
     d.appendChild(t);
     log.appendChild(d);
     log.scrollTop = log.scrollHeight;
-    return d;
+    return body;
+  }
+
+  function restore() {
+    var h = load();
+    h.forEach(function (m) {
+      if (m.role === 'user') add('ybk-me', m.content);
+      else if (m.role === 'assistant') add('ybk-ai', m.content, (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
+    });
+    if (h.length) document.getElementById('ybkWelcome').style.display = 'none';
+    history = h;
   }
 
   function setState(on) {
@@ -55,20 +93,31 @@
     else    { st.classList.remove('busy'); stx.textContent = 'ÇEVRİMİÇİ'; go.textContent = 'Gönder'; }
   }
 
+  function typing(show) {
+    var el = document.getElementById('ybkTyping');
+    if (show && !el) {
+      var d = document.createElement('div');
+      d.className = 'ybk-typing';
+      d.id = 'ybkTyping';
+      d.innerHTML = '<span></span><span></span><span></span>';
+      log.appendChild(d);
+      log.scrollTop = log.scrollHeight;
+    } else if (!show && el) { el.remove(); }
+  }
+
+  /* ---- gönder ---- */
   function send() {
     var text = inp.value.trim();
     if (!text || busy) return;
     inp.value = '';
     busy = true; go.disabled = true; setState(true);
+    document.getElementById('ybkWelcome').style.display = 'none';
     add('ybk-me', text);
-    history.push({role: 'user', content: text});
-    var aiDiv = add('ybk-ai', '');
-    var tag = document.createElement('span');
-    tag.className = 'ybk-tag';
-    tag.textContent = 'YARINKİ BEN //';
-    aiDiv.insertBefore(tag, aiDiv.firstChild);
+    history.push({role: 'user', content: text}); save();
+    var aiDiv = add('ybk-ai', '', (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
     var ai = aiDiv.querySelector('.ybk-body');
     var full = '';
+    typing(true);
 
     fetch((window.ajaxurl || '/wp-admin/admin-ajax.php') + '?action=ybk_chat', {
       method: 'POST',
@@ -99,6 +148,7 @@
                 piece = '[hata: ' + (obj.error.message || 'bilinmeyen') + ']';
               }
               if (piece) {
+                typing(false);
                 full += piece;
                 ai.textContent = full;
                 log.scrollTop = log.scrollHeight;
@@ -110,17 +160,45 @@
       }
       return pump();
     }).then(function () {
-      history.push({role: 'assistant', content: full});
+      typing(false);
+      history.push({role: 'assistant', content: full}); save();
       busy = false; go.disabled = false; setState(false);
       inp.focus();
     }).catch(function (e) {
+      typing(false);
       ai.textContent = '[bağlantı hatası: ' + e + ']';
       busy = false; go.disabled = false; setState(false);
     });
   }
 
+  /* ---- araçlar ---- */
+  document.getElementById('ybkClear').onclick = function () {
+    if (!confirm('Sohbet silinsin mi?')) return;
+    history = []; save();
+    log.innerHTML = '';
+    var w = document.createElement('div');
+    w.className = 'ybk-hint';
+    w.id = 'ybkWelcome';
+    w.textContent = CFG.welcome;
+    log.appendChild(w);
+  };
+
+  document.getElementById('ybkExport').onclick = function () {
+    if (!history.length) return;
+    var txt = history.map(function (m) {
+      return (m.role === 'user' ? 'SEN' : (CFG.title || 'YARINKİ BEN').toUpperCase()) + ':\n' + m.content;
+    }).join('\n\n');
+    var blob = new Blob([txt], {type: 'text/plain;charset=utf-8'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'sohbet.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+  restore();
 })();
 </script>
 <?php get_footer(); ?>

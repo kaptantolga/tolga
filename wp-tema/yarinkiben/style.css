@@ -2,7 +2,7 @@
 Theme Name: Yarınki Ben
 Theme URI: https://github.com/kaptantolga/tolga
 Description: Yarınki Ben — bir bireyin kendine mektupları. Arena API sohbet teması (teknolojik arayüz).
-Version: 2.0
+Version: 3.0
 Author: Yarınki Ben
 Text Domain: yarinkiben
 */
@@ -11,8 +11,7 @@ Text Domain: yarinkiben
   --bg: #05070d;
   --panel: #0a0f1a;
   --line: #1a2536;
-  --acc: #00e5ff;
-  --acc-dim: rgba(0, 229, 255, .35);
+  --acc: #00e5ff; /* PHP ile ezilebilir */
   --ok: #7cff6b;
   --tx: #d7e0ee;
   --dim: #5f6f88;
@@ -20,15 +19,15 @@ Text Domain: yarinkiben
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-
 html, body { height: 100%; }
 
 body {
   background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 229, 255, .07), transparent),
     linear-gradient(rgba(0, 229, 255, .035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(0, 229, 255, .035) 1px, transparent 1px),
     var(--bg);
-  background-size: 34px 34px;
+  background-size: auto, 34px 34px, 34px 34px, auto;
   color: var(--tx);
   font-family: "Segoe UI", -apple-system, sans-serif;
   overflow: hidden;
@@ -41,25 +40,38 @@ body {
   background: rgba(10, 15, 26, .92);
   border-bottom: 1px solid var(--line);
   box-shadow: 0 0 24px rgba(0, 229, 255, .07);
-  padding: 14px 22px;
+  padding: 12px 20px;
   display: flex; align-items: center; gap: 14px;
 }
 .ybk-av {
-  width: 40px; height: 40px;
+  width: 40px; height: 40px; flex-shrink: 0;
   border: 1px solid var(--acc);
   color: var(--acc);
   display: flex; align-items: center; justify-content: center;
-  font-family: Consolas, monospace; font-weight: 700; font-size: 18px;
+  font-family: Consolas, monospace; font-weight: 700; font-size: 15px;
   box-shadow: inset 0 0 12px rgba(0, 229, 255, .25), 0 0 10px rgba(0, 229, 255, .2);
   clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
 }
+.ybk-id { min-width: 0; }
 .ybk-id b {
   font-family: Consolas, monospace; font-size: 15px; letter-spacing: 2px;
   color: #fff; display: block; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.ybk-id small { color: var(--dim); font-size: 11px; letter-spacing: 1.5px; font-family: Consolas, monospace; }
-.ybk-st { margin-left: auto; display: flex; align-items: center; gap: 8px;
-  font-family: Consolas, monospace; font-size: 11px; letter-spacing: 2px; color: var(--ok); }
+.ybk-id small { color: var(--dim); font-size: 10px; letter-spacing: 1.5px; font-family: Consolas, monospace;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 320px; }
+
+.ybk-tools { display: flex; gap: 8px; margin-left: auto; }
+.ybk-tool {
+  background: transparent; color: var(--dim);
+  border: 1px solid var(--line); border-radius: 0;
+  font-family: Consolas, monospace; font-size: 10px; letter-spacing: 1px;
+  padding: 7px 10px; cursor: pointer; transition: color .15s, border-color .15s;
+}
+.ybk-tool:hover { color: var(--acc); border-color: var(--acc); }
+
+.ybk-st { display: flex; align-items: center; gap: 7px;
+  font-family: Consolas, monospace; font-size: 10px; letter-spacing: 2px; color: var(--ok); }
 .ybk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
   box-shadow: 0 0 8px var(--ok); animation: ybk-blink 1.4s infinite; }
 .ybk-st.busy { color: var(--acc); }
@@ -77,8 +89,9 @@ body {
 
 .ybk-msg {
   max-width: 76%; padding: 13px 17px; font-size: 15px; line-height: 1.6;
-  position: relative;
+  position: relative; animation: ybk-in .25s ease-out;
 }
+@keyframes ybk-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .ybk-body { display: block; white-space: pre-wrap; word-break: break-word; }
 .ybk-time { display: block; margin-top: 6px; font-size: 10px;
   font-family: Consolas, monospace; letter-spacing: 1px; opacity: .55; }
@@ -94,8 +107,17 @@ body {
   box-shadow: 0 0 16px rgba(0, 229, 255, .08);
   clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
 }
-.ybk-ai .ybk-tag { display: block; font-family: Consolas, monospace; font-size: 10px;
+.ybk-tag { display: block; font-family: Consolas, monospace; font-size: 10px;
   letter-spacing: 2px; color: var(--acc); margin-bottom: 6px; text-transform: uppercase; }
+
+/* yazıyor göstergesi */
+.ybk-typing { align-self: flex-start; display: flex; gap: 5px; padding: 14px 18px;
+  background: rgba(10, 15, 26, .9); border-left: 3px solid var(--acc); }
+.ybk-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--acc);
+  animation: ybk-bounce 1s infinite; }
+.ybk-typing span:nth-child(2) { animation-delay: .15s; }
+.ybk-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes ybk-bounce { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-5px); opacity: 1; } }
 
 /* ---------- girişi ---------- */
 .ybk-ft {
@@ -104,7 +126,7 @@ body {
   padding: 16px 22px; display: flex; gap: 12px; align-items: center;
 }
 .ybk-prompt { font-family: Consolas, monospace; color: var(--acc);
-  font-size: 18px; font-weight: 700; text-shadow: 0 0 8px var(--acc-dim); }
+  font-size: 18px; font-weight: 700; text-shadow: 0 0 8px var(--acc); }
 .ybk-in {
   flex: 1; background: #060a12; color: var(--tx);
   border: 1px solid var(--line); outline: none;
@@ -123,3 +145,15 @@ body {
 }
 .ybk-go:hover { background: rgba(0, 229, 255, .12); box-shadow: 0 0 14px rgba(0, 229, 255, .3); }
 .ybk-go:disabled { opacity: .4; cursor: wait; box-shadow: none; }
+
+/* ---------- mobil ---------- */
+@media (max-width: 640px) {
+  .ybk-hd { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+  .ybk-id small { max-width: 200px; }
+  .ybk-tools { order: 3; margin-left: 0; }
+  .ybk-st { order: 2; margin-left: auto; }
+  .ybk-msg { max-width: 90%; }
+  .ybk-log { padding: 18px 12px; }
+  .ybk-ft { padding: 12px; gap: 8px; }
+  .ybk-go { padding: 12px 14px; letter-spacing: 1px; }
+}
