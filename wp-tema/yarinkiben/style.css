@@ -172,6 +172,24 @@ body {
 .ybk-go:hover { background: rgba(0, 229, 255, .12); box-shadow: 0 0 14px rgba(0, 229, 255, .3); }
 .ybk-go:disabled { opacity: .4; cursor: wait; box-shadow: none; }
 
+/* ---------- canlı kamera ---------- */
+.ybk-camx { position: fixed; inset: 0; background: rgba(3, 5, 10, .92);
+  display: flex; align-items: center; justify-content: center; z-index: 998; padding: 16px; }
+.ybk-camx[hidden] { display: none; }
+.ybk-cambox { background: var(--panel); border: 1px solid var(--acc);
+  box-shadow: 0 0 40px rgba(0, 229, 255, .2); width: 100%; max-width: 560px;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); }
+.ybk-camhd { display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--line);
+  font-family: Consolas, monospace; font-size: 12px; letter-spacing: 2px; color: var(--acc); }
+.ybk-camst { display: flex; align-items: center; gap: 7px; color: #ff5c7a; font-size: 11px; }
+.ybk-camst i { width: 8px; height: 8px; border-radius: 50%; background: #ff5c7a;
+  box-shadow: 0 0 8px #ff5c7a; animation: ybk-blink .8s infinite; }
+.ybk-cambox video { display: block; width: 100%; max-height: 60vh; background: #000; object-fit: contain; }
+.ybk-camft { display: flex; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line);
+  align-items: center; }
+.ybk-camft .ybk-go { flex: 1; }
+
 /* ---------- biyografi penceresi ---------- */
 .ybk-modal { position: fixed; inset: 0; background: rgba(3, 5, 10, .82);
   display: flex; align-items: center; justify-content: center; z-index: 999;

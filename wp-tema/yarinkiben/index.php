@@ -44,6 +44,22 @@ get_header();
     <button class="ybk-go" id="ybkGo">Gönder</button>
   </div>
 </div>
+
+<div class="ybk-camx" id="ybkCamX" hidden>
+  <div class="ybk-cambox">
+    <div class="ybk-camhd">
+      <b>// CANLI KAMERA</b>
+      <span class="ybk-camst"><i></i> GÖRÜYOR</span>
+    </div>
+    <video id="ybkVid" autoplay playsinline muted></video>
+    <div class="ybk-camft">
+      <button class="ybk-tool" id="ybkFlip">🔄 ÇEVİR</button>
+      <button class="ybk-go" id="ybkSnap">ÇEK & GÖNDER</button>
+      <button class="ybk-tool" id="ybkCamClose">× KAPAT</button>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="ybkFile" accept="image/*" style="display:none">
 
 <div class="ybk-modal" id="ybkBio" hidden>
@@ -342,13 +358,51 @@ get_header();
     };
   }
 
-  /* ---- görsel: fotoğraf çek / seç ---- */
+  /* ---- görsel: canlı kamera (desteklenmiyorsa dosya seçici) ---- */
   var camBtn = document.getElementById('ybkCam');
   var fileIn = document.getElementById('ybkFile');
   var pre = document.getElementById('ybkPre');
   var preImg = document.getElementById('ybkPreImg');
+  var camX = document.getElementById('ybkCamX');
+  var vid = document.getElementById('ybkVid');
+  var stream = null;
+  var facing = 'environment';
 
-  camBtn.onclick = function () { fileIn.click(); };
+  function stopCam() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    camX.hidden = true;
+  }
+
+  function startCam() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: facing}, audio: false})
+      .then(function (s) { stream = s; vid.srcObject = s; })
+      .catch(function () { stopCam(); fileIn.click(); });
+  }
+
+  camBtn.onclick = function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fileIn.click(); return; }
+    camX.hidden = false;
+    startCam();
+  };
+  document.getElementById('ybkCamClose').onclick = stopCam;
+  document.getElementById('ybkFlip').onclick = function () {
+    facing = (facing === 'environment') ? 'user' : 'environment';
+    startCam();
+  };
+  document.getElementById('ybkSnap').onclick = function () {
+    if (!vid.videoWidth) return;
+    var max = 1024;
+    var s = Math.min(1, max / Math.max(vid.videoWidth, vid.videoHeight));
+    var w = Math.round(vid.videoWidth * s), h = Math.round(vid.videoHeight * s);
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(vid, 0, 0, w, h);
+    imgData = c.toDataURL('image/jpeg', 0.85);
+    stopCam();
+    send();
+  };
+
   document.getElementById('ybkPreX').onclick = function () {
     imgData = null; pre.hidden = true; fileIn.value = '';
   };
