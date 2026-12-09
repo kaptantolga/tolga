@@ -210,6 +210,40 @@ body {
   letter-spacing: .4px; padding: 0 6px; animation: none; }
 .ybk-note .ybk-time { display: none; }
 
+/* ---------- teslimat çubuğu (üretilen cevabı al götür) ---------- */
+.ybk-acts { display: flex; gap: 6px; margin-top: 9px;
+  opacity: 0; transition: opacity .2s; }
+.ybk-msg:hover .ybk-acts, .ybk-msg:focus-within .ybk-acts { opacity: 1; }
+.ybk-acts button {
+  background: rgba(23, 26, 43, .04); border: 1px solid var(--line);
+  color: var(--dim); border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; padding: 5px 11px; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.ybk-acts button:hover { color: var(--acc);
+  border-color: rgba(124, 58, 237, .4); background: rgba(124, 58, 237, .06); }
+
+/* ---------- atölye ---------- */
+.ybk-shop-card { max-width: 720px; }
+.ybk-shop-intro { color: var(--dim); font-size: 13.5px; margin-bottom: 16px;
+  line-height: 1.6; }
+.ybk-shop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ybk-card {
+  background: #fff; border: 1px solid var(--line); border-radius: 18px;
+  padding: 16px 12px; cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
+  box-shadow: 0 3px 12px rgba(30, 34, 90, .05);
+  transition: transform .15s, box-shadow .2s, border-color .2s;
+}
+.ybk-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(124, 58, 237, .4);
+  box-shadow: 0 12px 28px rgba(30, 34, 90, .12);
+}
+.ybk-card-ico { font-size: 22px; }
+.ybk-card b { font-size: 13px; font-weight: 700; color: #171a2b; }
+.ybk-card small { font-size: 11px; color: var(--dim); line-height: 1.4; }
+
 /* ---------- görsel önizleme ---------- */
 .ybk-pre { display: flex; align-items: center; gap: 12px;
   padding: 10px 24px; background: rgba(255, 255, 255, .6);
@@ -410,4 +444,8 @@ body {
   .ybk-modal { padding: 12px; }
   .ybk-modal-card { border-radius: 22px; max-height: 86vh; }
   .ybk-modal-bd { padding: 18px; }
+  .ybk-acts { opacity: 1; } /* dokunmatikte hover yok — hep görünsün */
+  .ybk-shop-grid { grid-template-columns: repeat(2, 1fr); }
+  .ybk-card { padding: 13px 11px; }
 }
+@media (hover: none) { .ybk-acts { opacity: 1; } }

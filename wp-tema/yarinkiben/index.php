@@ -19,6 +19,7 @@ get_header();
       <small><?php echo esc_html($ybk['tagline']); ?></small>
     </div>
     <div class="ybk-tools">
+      <button class="ybk-tool" id="ybkShop" title="Hazır üretim reçeteleri">🛠 ATÖLYE</button>
       <button class="ybk-tool" id="ybkVoice" title="Sesli okuma aç/kapat">🔊 SES</button>
       <button class="ybk-tool" id="ybkBioBtn" title="Karakterin biyografisi">BİYOGRAFİ</button>
       <button class="ybk-tool" id="ybkExport" title="Sohbeti indir">↓ KAYDET</button>
@@ -67,6 +68,36 @@ get_header();
       <button class="ybk-tool" id="ybkFlip">🔄 ÇEVİR</button>
       <button class="ybk-go" id="ybkSnap">ÇEK & GÖNDER</button>
       <button class="ybk-tool" id="ybkCamClose">× KAPAT</button>
+    </div>
+  </div>
+</div>
+
+<div class="ybk-modal" id="ybkShopM" hidden>
+  <div class="ybk-modal-card ybk-shop-card">
+    <div class="ybk-modal-hd">
+      <b>// ATÖLYE — SENİN İÇİN ÜRETSİN</b>
+      <button id="ybkShopClose">×</button>
+    </div>
+    <div class="ybk-modal-bd">
+      <p class="ybk-shop-intro">Bir reçeteye dokun — Yarınki Ben hemen üretmeye başlasın. Eksik bilgi varsa sorar.</p>
+      <div class="ybk-shop-grid" id="ybkShopGrid">
+        <button class="ybk-card" data-p="Doğum günü için kısa ve samimi bir şiir üret. Kişiye özel olsun; kim için olduğunu öğrenmek gerekiyorsa tek bir soru sor.">
+          <span class="ybk-card-ico">🎂</span><b>Doğum Günü Şiiri</b><small>Kişiye özel, samimi</small></button>
+        <button class="ybk-card" data-p="Bir iş başvurusu için kısa, profesyonel ama sıcak bir ön yazı (cover letter) üret. Eksik bilgi varsa tek bir soru sor.">
+          <span class="ybk-card-ico">💼</span><b>Başvuru Yazısı</b><small>Ön yazı / CV metni</small></button>
+        <button class="ybk-card" data-p="Şu konuda etkileşimli bir Instagram gönderisi üret: güçlü bir başlık, akıcı metin ve uygun hashtag'ler. Konuyu sen seç, yaratıcı ol.">
+          <span class="ybk-card-ico">📱</span><b>Instagram Gönderisi</b><small>Başlık + metin + etiket</small></button>
+        <button class="ybk-card" data-p="Samimi, abartısız ve dürüst bir özür mektubu üret. Kısa tut, yüzeysel olma.">
+          <span class="ybk-card-ico">✉️</span><b>Özür Mektubu</b><small>Dürüst, abartısız</small></button>
+        <button class="ybk-card" data-p="6-8 cümlelik, sonunda küçük ama beklenmedik bir dönüş olan kısa bir hikâye üret. Türkçe, akıcı, insani olsun.">
+          <span class="ybk-card-ico">📖</span><b>Kısa Hikâye</b><small>Tek dönüşlü, kısa</small></button>
+        <button class="ybk-card" data-p="Kişisel marka için5 farklı yaratıcı sosyal medya bio'su üret: kısa, özgünlü, biraz şiirsel.">
+          <span class="ybk-card-ico">✨</span><b>Bio Alternatifleri</b><small>5 yaratıcı seçenek</small></button>
+        <button class="ybk-card" data-p="Bir etkinlik veya düğün için kısa, kalabalığı sıkıştırmayan, gülümseten bir konuşma metni üret.">
+          <span class="ybk-card-ico">🎤</span><b>Konuşma Metni</b><small>Düğün / etkinlik</small></button>
+        <button class="ybk-card" data-p="Şu işi yapan, çalışır durumda basit bir kod yaz ve nasıl çalıştıracağını açıkla: ">
+          <span class="ybk-card-ico">💻</span><b>Kod Üret</b><small>Çalışan çözüm, adım adım</small></button>
+      </div>
     </div>
   </div>
 </div>
@@ -144,9 +175,54 @@ get_header();
     t.textContent = now();
     d.appendChild(body);
     d.appendChild(t);
+    if (cls === 'ybk-ai') {
+      var acts = document.createElement('div');
+      acts.className = 'ybk-acts';
+      acts.innerHTML = '<button data-a="copy">📋 Kopyala</button>' +
+                       '<button data-a="dl">⬇ İndir</button>' +
+                       '<button data-a="share">📤 Paylaş</button>';
+      d.appendChild(acts);
+      acts.addEventListener('click', function (e) {
+        var b = e.target;
+        if (!b || !b.getAttribute || !b.getAttribute('data-a')) return;
+        var txt = d._raw || body.textContent;
+        var a = b.getAttribute('data-a');
+        var orig = b.textContent;
+        function flash(msg) { b.textContent = msg; setTimeout(function () { b.textContent = orig; }, 1500); }
+        if (a === 'copy') { copyTxt(txt, function (okk) { flash(okk ? '✓ Kopyalandı' : '✗'); }); }
+        else if (a === 'dl') { dlTxt(txt); flash('✓ İndirildi'); }
+        else if (a === 'share') { shareTxt(txt, function (okk) { flash(okk ? '✓' : 'Kopyalandı'); }); }
+      });
+    }
     log.appendChild(d);
     log.scrollTop = log.scrollHeight;
     return d;
+  }
+
+  function copyTxt(t, cb) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { cb(true); }, function () { cb(false); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      var okk = false; try { okk = document.execCommand('copy'); } catch (e) {}
+      ta.remove(); cb(okk);
+    }
+  }
+  function dlTxt(t) {
+    var blob = new Blob([t], { type: 'text/markdown;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    var d = new Date();
+    var pad = function (n) { return ('0' + n).slice(-2); };
+    a.download = 'yariniki-ben-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.md';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  }
+  function shareTxt(t, cb) {
+    if (navigator.share) {
+      navigator.share({ title: 'Yarınki Ben', text: t }).then(function () { cb(true); }, function () { cb(false); });
+    } else { copyTxt(t, cb); }
   }
 
   function restore() {
@@ -155,6 +231,7 @@ get_header();
       if (m.role === 'user') add('ybk-me', m.content);
       else if (m.role === 'assistant') {
         var d = add('ybk-ai', '', (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
+        d._raw = m.content;
         renderAI(d.querySelector('.ybk-body'), m.content);
       }
     });
@@ -264,6 +341,7 @@ get_header();
       typing(false);
       history.push({role: 'assistant', content: full}); save();
       busy = false; go.disabled = false; setState(false);
+      aiDiv._raw = full;
       renderAI(ai, full);
       speak(full.replace(/```[\s\S]*?```/g, ' — kod bloğu — '));
       inp.focus();
@@ -600,6 +678,22 @@ get_header();
     }
     if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
   }
+
+  /* ---- atölye: tek dokunuş üretim ---- */
+  var shopM = document.getElementById('ybkShopM');
+  document.getElementById('ybkShop').onclick = function () { shopM.hidden = false; };
+  document.getElementById('ybkShopClose').onclick = function () { shopM.hidden = true; };
+  shopM.addEventListener('click', function (e) { if (e.target === shopM) shopM.hidden = true; });
+  document.getElementById('ybkShopGrid').addEventListener('click', function (e) {
+    var b = e.target;
+    while (b && b !== this && String(b.className).indexOf('ybk-card') === -1) b = b.parentNode;
+    if (!b || b === this) return;
+    var p = b.getAttribute('data-p') || '';
+    if (!p) return;
+    shopM.hidden = true;
+    inp.value = p;
+    send();
+  });
 
   document.getElementById('ybkSugs').addEventListener('click', function (e) {
     var b = e.target;
