@@ -66,6 +66,13 @@ def api_chat(messages, cfg):
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + cfg["key"].strip(),
+            # Cloudflare, Python-urllib imzasını banlar (hata 1010)
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/126.0.0.0 Safari/537.36"
+            ),
+            "Accept": "application/json",
         },
         method="POST",
     )
