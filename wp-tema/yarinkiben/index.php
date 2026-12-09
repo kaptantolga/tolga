@@ -71,10 +71,20 @@
             var data = line.slice(5).trim();
             if (data === '[DONE]') return;
             try {
-              var piece = JSON.parse(data);
-              full += piece;
-              ai.textContent = full;
-              log.scrollTop = log.scrollHeight;
+              var obj = JSON.parse(data);
+              var piece = '';
+              if (typeof obj === 'string') {
+                piece = obj;
+              } else if (obj && obj.choices && obj.choices[0]) {
+                piece = (obj.choices[0].delta && obj.choices[0].delta.content) || '';
+              } else if (obj && obj.error) {
+                piece = '[hata: ' + (obj.error.message || 'bilinmeyen') + ']';
+              }
+              if (piece) {
+                full += piece;
+                ai.textContent = full;
+                log.scrollTop = log.scrollHeight;
+              }
             } catch (e) {}
           });
           return pump();
