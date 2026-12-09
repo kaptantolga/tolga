@@ -30,13 +30,21 @@ get_header();
     <div class="ybk-hint" id="ybkWelcome"><?php echo esc_html($ybk['welcome']); ?></div>
   </div>
 
+  <div class="ybk-pre" id="ybkPre" hidden>
+    <img id="ybkPreImg" alt="">
+    <span>GÖRSEL HAZIR — GÖNDERE BAS</span>
+    <button id="ybkPreX" title="Görseli kaldır">×</button>
+  </div>
+
   <div class="ybk-ft">
     <span class="ybk-prompt">&gt;</span>
-    <input class="ybk-in" id="ybkIn" placeholder="mesajını yaz ya da 🎙 ile sesli sor..." autocomplete="off">
+    <input class="ybk-in" id="ybkIn" placeholder="mesajını yaz, 🎙 ile sesle, 📷 ile görsel gönder..." autocomplete="off">
     <button class="ybk-mic" id="ybkMic" title="Sesli sor">🎙</button>
+    <button class="ybk-cam" id="ybkCam" title="Görsel gönder (fotoğraf çek veya seç)">📷</button>
     <button class="ybk-go" id="ybkGo">Gönder</button>
   </div>
 </div>
+<input type="file" id="ybkFile" accept="image/*" style="display:none">
 
 <div class="ybk-modal" id="ybkBio" hidden>
   <div class="ybk-modal-card">
@@ -59,8 +67,19 @@ get_header();
   var history = [];
   var STORE = 'ybk_history_v1';
 
-  /* ---- geçmiş: localStorage ---- */
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(history)); } catch (e) {} }
+  /* ---- geçmiş: localStorage (görseller saklanmaz, metin olarak işaretlenir) ---- */
+  function forStorage(h) {
+    return h.map(function (m) {
+      if (typeof m.content === 'string') return m;
+      var txt = '';
+      (m.content || []).forEach(function (p) {
+        if (p.type === 'text') txt += p.text;
+        else if (p.type === 'image_url') txt += ' [görsel gönderdi]';
+      });
+      return {role: m.role, content: txt};
+    });
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(forStorage(history))); } catch (e) {} }
   function load() {
     try { var h = JSON.parse(localStorage.getItem(STORE) || '[]'); return Array.isArray(h) ? h : []; }
     catch (e) { return []; }
@@ -121,15 +140,34 @@ get_header();
   }
 
   /* ---- gönder ---- */
+  var imgData = null;
+
   function send() {
     var text = inp.value.trim();
-    if (!text || busy) return;
+    if (!text && !imgData) return;
+    if (busy) return;
+    if (!text && imgData) text = 'Bu görselde ne var? Anlat.';
     inp.value = '';
     if (window.speechSynthesis) speechSynthesis.cancel();
     busy = true; go.disabled = true; setState(true);
     document.getElementById('ybkWelcome').style.display = 'none';
-    add('ybk-me', text);
-    history.push({role: 'user', content: text}); save();
+
+    var meDiv = add('ybk-me', text);
+    var apiContent = text;
+    if (imgData) {
+      var im = document.createElement('img');
+      im.className = 'ybk-img';
+      im.src = imgData;
+      var timeEl = meDiv.querySelector('.ybk-time');
+      meDiv.insertBefore(im, timeEl);
+      apiContent = [
+        {type: 'text', text: text},
+        {type: 'image_url', image_url: {url: imgData}}
+      ];
+      imgData = null;
+      document.getElementById('ybkPre').hidden = true;
+    }
+    history.push({role: 'user', content: apiContent}); save();
     var aiDiv = add('ybk-ai', '', (CFG.title || 'YARINKİ BEN').toUpperCase() + ' //');
     var ai = aiDiv.querySelector('.ybk-body');
     var full = '';
@@ -303,6 +341,45 @@ get_header();
       }
     };
   }
+
+  /* ---- görsel: fotoğraf çek / seç ---- */
+  var camBtn = document.getElementById('ybkCam');
+  var fileIn = document.getElementById('ybkFile');
+  var pre = document.getElementById('ybkPre');
+  var preImg = document.getElementById('ybkPreImg');
+
+  camBtn.onclick = function () { fileIn.click(); };
+  document.getElementById('ybkPreX').onclick = function () {
+    imgData = null; pre.hidden = true; fileIn.value = '';
+  };
+
+  function shrink(file, cb) {
+    var r = new FileReader();
+    r.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var max = 1024;
+        var s = Math.min(1, max / Math.max(img.width, img.height));
+        var w = Math.round(img.width * s), h = Math.round(img.height * s);
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  }
+
+  fileIn.onchange = function () {
+    var f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    shrink(f, function (dataUrl) {
+      imgData = dataUrl;
+      preImg.src = dataUrl;
+      pre.hidden = false;
+    });
+  };
 
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
