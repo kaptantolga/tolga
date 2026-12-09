@@ -227,6 +227,9 @@ function ybk_chat() {
     $persona .= "\n\n### İnternette arama\nGüncel bir bilgi gerektiğinde (skor, hava, haber, fiyat, son gelişme, "
         . "«şu an/bugün») web_search aracı çağır — sorguyu doğal bir dille yaz. Sonuç gelince ona dayanarak cevap ver. "
         . "Gereksiz yere arama yapma: genel sohbet, duygular, kitap ve kişisel konularda arama gerekmez.";
+    $persona .= "\n\n### Görsel üretim\nBir görsel istediğinde (çiz, resim, görsel, duvar kağıdı, kapak) cevabını şöyle bitir: "
+        . "önce1-3 cümle Türkçe tanıt, sonra tek satırda [GÖRSEL: İngilizce ve ayrıntılı görsel tarifi] ekle. "
+        . "Tarif İngilizce olsun; sahne, ışık ve stili belirt. Bu işareti sadece gerçekten görsel istediğinde kullan.";
     array_unshift($messages, ['role' => 'system', 'content' => $persona]);
 
     $model = trim((string) get_option('ybk_model', 'coding-router-preview'));

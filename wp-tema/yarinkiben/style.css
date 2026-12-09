@@ -244,6 +244,29 @@ body {
 .ybk-card b { font-size: 13px; font-weight: 700; color: #171a2b; }
 .ybk-card small { font-size: 11px; color: var(--dim); line-height: 1.4; }
 
+/* ---------- üretilen görsel ---------- */
+.ybk-gen { margin: 10px 0 4px; max-width: 380px; }
+.ybk-genbox {
+  border-radius: 16px; min-height: 150px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(100deg, rgba(124, 58, 237, .1), rgba(96, 165, 250, .16), rgba(124, 58, 237, .1));
+  background-size: 200% 100%;
+  animation: ybk-shimmer 1.4s linear infinite;
+  color: var(--dim); font-size: 13px; font-weight: 600;
+}
+.ybk-genbox.err { animation: none; background: #fee2e2; color: #b91c1c; }
+@keyframes ybk-shimmer { to { background-position: -200% 0; } }
+.ybk-gen img { display: block; width: 100%; border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 12px 32px rgba(30, 34, 90, .2); }
+.ybk-gencap { font-size: 11.5px; color: var(--dim); margin-top: 8px;
+  line-height: 1.5; font-style: italic; }
+.ybk-genagain { margin-top: 8px; background: #fff;
+  border: 1px solid var(--line); color: var(--dim); border-radius: 999px;
+  font-size: 11px; font-weight: 700; padding: 6px 13px; cursor: pointer;
+  transition: color .15s, border-color .15s; }
+.ybk-genagain:hover { color: var(--acc); border-color: rgba(124, 58, 237, .4); }
+
 /* ---------- görsel önizleme ---------- */
 .ybk-pre { display: flex; align-items: center; gap: 12px;
   padding: 10px 24px; background: rgba(255, 255, 255, .6);

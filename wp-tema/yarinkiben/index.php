@@ -97,6 +97,10 @@ get_header();
           <span class="ybk-card-ico">🎤</span><b>Konuşma Metni</b><small>Düğün / etkinlik</small></button>
         <button class="ybk-card" data-p="Şu işi yapan, çalışır durumda basit bir kod yaz ve nasıl çalıştıracağını açıkla: ">
           <span class="ybk-card-ico">💻</span><b>Kod Üret</b><small>Çalışan çözüm, adım adım</small></button>
+        <button class="ybk-card" data-p="Sanatsal bir duvar kağıdı görseli üret: mor-mavi tonlarda soyut bir kompozisyon. Önce Türkçe1-2 cümle tanıt, sonra [GÖRSEL: ...] işaretiyle çizdir.">
+          <span class="ybk-card-ico">🎨</span><b>Duvar Kağıdı</b><small>Soyut, sanatsal kompozisyon</small></button>
+        <button class="ybk-card" data-p="Yarınki Ben kitabının kapağı için görsel üret: şiirsel bir sahne — kapalı bir kapı, içinden altın ışık sızıyor. Türkçe1-2 cümle tanıt, sonra [GÖRSEL: ...] işaretiyle çizdir.">
+          <span class="ybk-card-ico">📕</span><b>Kitap Kapağı</b><small>Yarınki Ben'e özel sahne</small></button>
       </div>
     </div>
   </div>
@@ -343,7 +347,8 @@ get_header();
       busy = false; go.disabled = false; setState(false);
       aiDiv._raw = full;
       renderAI(ai, full);
-      speak(full.replace(/```[\s\S]*?```/g, ' — kod bloğu — '));
+      speak(full.replace(/```[\s\S]*?```/g, ' — kod bloğu — ')
+                 .replace(/\[GÖRSEL:[\s\S]*?\]/g, ' — görsel — '));
       inp.focus();
     }).catch(function (e) {
       typing(false);
@@ -666,14 +671,66 @@ get_header();
     return wrap;
   }
 
+  function makeImage(desc) {
+    var fig = document.createElement('figure');
+    fig.className = 'ybk-gen';
+    var box = document.createElement('div');
+    box.className = 'ybk-genbox';
+    box.textContent = '🎨 görsel çiziliyor…';
+    var img = document.createElement('img');
+    img.alt = desc;
+    img.style.display = 'none';
+    var cap = document.createElement('figcaption');
+    cap.className = 'ybk-gencap';
+    cap.textContent = desc;
+    var again = document.createElement('button');
+    again.className = 'ybk-genagain';
+    again.textContent = '🔄 Yeniden üret';
+    again.style.display = 'none';
+    var tries = 0;
+    function load() {
+      tries++;
+      img.style.display = 'none';
+      again.style.display = 'none';
+      box.style.display = '';
+      box.classList.remove('err');
+      box.textContent = '🎨 görsel çiziliyor…';
+      var seed = Math.floor(Math.random() * 9999999);
+      img.src = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(desc) +
+        '?width=768&height=768&nologo=true&seed=' + seed;
+    }
+    img.onload = function () {
+      box.style.display = 'none';
+      img.style.display = '';
+      again.style.display = '';
+    };
+    img.onerror = function () {
+      if (tries < 3) { load(); return; }
+      box.classList.add('err');
+      box.textContent = '⚠ görsel alınamadı — tekrar dene';
+      again.style.display = '';
+    };
+    again.onclick = function () { tries = 0; load(); };
+    fig.appendChild(box);
+    fig.appendChild(img);
+    fig.appendChild(cap);
+    fig.appendChild(again);
+    load();
+    return fig;
+  }
+
   function renderAI(el, text) {
     if (!el) return;
     el.innerHTML = '';
-    var re = /```(\w*)\n([\s\S]*?)```/g;
+    var re = /```(\w*)\n([\s\S]*?)```|\[GÖRSEL:\s*([\s\S]*?)\]/g;
     var last = 0, m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
-      el.appendChild(makeCodeBlock(m[1] || 'kod', m[2]));
+      if (m[3] === undefined) {
+        el.appendChild(makeCodeBlock(m[1] || 'kod', m[2]));
+      } else {
+        el.appendChild(makeImage(m[3].trim()));
+      }
       last = m.index + m[0].length;
     }
     if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
