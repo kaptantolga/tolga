@@ -75,7 +75,7 @@ get_header();
     d.appendChild(t);
     log.appendChild(d);
     log.scrollTop = log.scrollHeight;
-    return body;
+    return d;
   }
 
   function restore() {
