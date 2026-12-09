@@ -10,6 +10,7 @@ if ($ybk_bio === '') { $ybk_bio = YBK_BIO_DEFAULT; }
 get_header();
 ?>
 <style>:root { --acc: <?php echo esc_attr($ybk['accent']); ?>; }</style>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="ybk-wrap">
   <div class="ybk-hd">
     <div class="ybk-av">YB</div>
