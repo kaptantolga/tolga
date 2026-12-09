@@ -116,9 +116,9 @@ class App:
         self.btn = tk.Button(
             bar, text="Gönder", command=self.send, font=("Segoe UI", 12, "bold"),
             bg="#263550", fg="#FFFFFF", activebackground="#33456A",
-            relief="flat", padx=18, ipady=4,
+            relief="flat", padx=18,
         )
-        self.btn.pack(side="right", padx=(8, 0))
+        self.btn.pack(side="right", padx=(8, 0), ipady=4)
 
         self._append("Yarınki Ben — köprü hazır. Bir şey yaz, sesli cevap vereyim.\n")
 
@@ -222,6 +222,20 @@ def main():
     root = tk.Tk()
     root.title("Yarınki Ben")
     root.protocol("WM_DELETE_WINDOW", root.destroy)
+
+    # tkinter callback hataları da hata.log'a düşsün
+    def callback_exception(t, v, tb):
+        log_error("callback", v)
+        try:
+            messagebox.showerror(
+                "Yarınki Ben — hata",
+                "Beklenmeyen hata:\n%s\n\nDetay: %s" % (v, ERR_PATH),
+                parent=root,
+            )
+        except Exception:
+            pass
+    root.report_callback_exception = callback_exception
+
     root.after(50, lambda: startup(root))
     root.mainloop()
 
