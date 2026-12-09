@@ -226,6 +226,9 @@ get_header();
               var piece = '';
               if (typeof obj === 'string') {
                 piece = obj;
+              } else if (obj && obj.note) {
+                add('ybk-note', obj.note);
+                log.scrollTop = log.scrollHeight;
               } else if (obj && obj.choices && obj.choices[0]) {
                 piece = (obj.choices[0].delta && obj.choices[0].delta.content) || '';
               } else if (obj && obj.error) {

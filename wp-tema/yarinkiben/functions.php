@@ -2,7 +2,7 @@
 /**
  * Theme Name: Yarınki Ben
  * Description: Arena API sohbet teması — teknolojik arayüz, ayarlanabilir persona.
- * Version: 3.0
+ * Version: 3.1
  */
 
 if (!defined('ABSPATH')) { exit; }
@@ -120,6 +120,74 @@ function ybk_sse($msg) {
     flush();
 }
 
+/* ---------- web arama (sunucu tarafı, anahtar gizli) ---------- */
+function ybk_web_search($query) {
+    $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+    $items = [];
+
+    /* 1) DuckDuckGo HTML */
+    $ch = curl_init('https://html.duckduckgo.com/html/?q=' . rawurlencode($query));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 10,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_USERAGENT      => $ua,
+        CURLOPT_FOLLOWLOCATION => true,
+    ]);
+    $html = curl_exec($ch);
+    curl_close($ch);
+    if (is_string($html) && $html !== '') {
+        if (preg_match_all('/<a[^>]*class="result__a"[^>]*>(.*?)<\/a>/s', $html, $tm, PREG_SET_ORDER)) {
+            preg_match_all('/class="result__snippet"[^>]*>(.*?)<\/(?:a|td|div)>/s', $html, $sm);
+            foreach ($tm as $i => $t) {
+                $href = '';
+                if (preg_match('/href="([^"]+)"/', $t[0], $hm)) { $href = $hm[1]; }
+                if ($href === '') { continue; }
+                if (strpos($href, 'uddg=') !== false) {
+                    parse_str((string) parse_url($href, PHP_URL_QUERY), $qv);
+                    if (!empty($qv['uddg'])) { $href = $qv['uddg']; }
+                }
+                $title = trim(html_entity_decode(strip_tags($t[1]), ENT_QUOTES, 'UTF-8'));
+                $snip  = isset($sm[1][$i]) ? trim(html_entity_decode(strip_tags($sm[1][$i]), ENT_QUOTES, 'UTF-8')) : '';
+                if ($title !== '') { $items[] = ['t' => $title, 'u' => $href, 's' => $snip]; }
+                if (count($items) >= 5) { break; }
+            }
+        }
+    }
+
+    /* 2) Wikipedia yedeği */
+    if (!$items) {
+        $wch = curl_init('https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch='
+            . rawurlencode($query) . '&format=json&utf8=1&srlimit=5');
+        curl_setopt_array($wch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_USERAGENT      => $ua,
+        ]);
+        $wj = json_decode((string) curl_exec($wch), true);
+        curl_close($wch);
+        if (isset($wj['query']['search']) && is_array($wj['query']['search'])) {
+            foreach ($wj['query']['search'] as $s) {
+                $items[] = [
+                    't' => $s['title'],
+                    'u' => 'https://tr.wikipedia.org/wiki/' . str_replace(' ', '_', $s['title']),
+                    's' => trim(html_entity_decode(strip_tags($s['snippet']), ENT_QUOTES, 'UTF-8')),
+                ];
+            }
+        }
+    }
+
+    if (!$items) {
+        return 'İnternet araması başarısız oldu. Bu soruya kendi bilginle, emin olmadığında bunu belirterek cevap ver.';
+    }
+    $out = "Arama sonuçları («{$query}»):\n\n";
+    foreach ($items as $i => $it) {
+        $out .= ($i + 1) . '. ' . $it['t'] . "\n" . $it['u']
+              . ($it['s'] !== '' ? "\n" . $it['s'] : '') . "\n\n";
+    }
+    return rtrim($out);
+}
+
 function ybk_chat() {
     $key = trim((string) get_option('ybk_api_key', ''));
     header('Content-Type: text/event-stream; charset=utf-8');
@@ -156,40 +224,154 @@ function ybk_chat() {
     $persona .= "\n\n### Kod yeteneği\nKod istenince şu biçimde kod bloğu yaz: ```js, ```python veya ```html. "
         . "Bloklar çalıştırılabilir ve hatasız olsun — kullanıcı «ÇALIŞTIR»a basınca tarayıcıda güvenle çalışır. "
         . "Kod yazdınca kısa bir açıklama da ekle.";
+    $persona .= "\n\n### İnternette arama\nGüncel bir bilgi gerektiğinde (skor, hava, haber, fiyat, son gelişme, "
+        . "«şu an/bugün») web_search aracı çağır — sorguyu doğal bir dille yaz. Sonuç gelince ona dayanarak cevap ver. "
+        . "Gereksiz yere arama yapma: genel sohbet, duygular, kitap ve kişisel konularda arama gerekmez.";
     array_unshift($messages, ['role' => 'system', 'content' => $persona]);
 
     $model = trim((string) get_option('ybk_model', 'coding-router-preview'));
     if ($model === '') { $model = 'coding-router-preview'; }
 
-    $payload = json_encode([
-        'model' => $model,
-        'messages' => $messages,
-        'stream' => true,
-        'max_tokens' => 500,
-    ], JSON_UNESCAPED_UNICODE);
+    $ybk_tools = [[
+        'type' => 'function',
+        'function' => [
+            'name'        => 'web_search',
+            'description' => 'İnternette arama yapar. Güncel bilgi, haber, skor, hava durumu, fiyat, son gelişme gerektiğinde çağır.',
+            'parameters'  => [
+                'type'       => 'object',
+                'properties' => [
+                    'query' => ['type' => 'string', 'description' => 'Doğal dilde arama sorgusu'],
+                ],
+                'required' => ['query'],
+            ],
+        ],
+    ]];
 
-    $ch = curl_init('https://api.arena.ai/v1/chat/completions');
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'Content-Type: application/json',
-        'Authorization: Bearer ' . $key,
-        'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 180);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
-    curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $chunk) {
-        echo $chunk;
-        if (ob_get_level() > 0) { @ob_flush(); }
-        flush();
-        return strlen($chunk);
-    });
-    $ok = curl_exec($ch);
-    if ($ok === false) {
-        ybk_sse('[sunucu hatası: ' . curl_error($ch) . ']');
-        echo "data: [DONE]\n\n"; flush();
+    $msgs       = $messages;
+    $use_tools  = true;
+    $url        = 'https://api.arena.ai/v1/chat/completions';
+    $user_agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+    for ($round = 1; $round <= 3; $round++) {
+        $args = [
+            'model'      => $model,
+            'messages'   => $msgs,
+            'stream'     => true,
+            'max_tokens' => 1500,
+        ];
+        if ($use_tools) { $args['tools'] = $ybk_tools; }
+        $payload = json_encode($args, JSON_UNESCAPED_UNICODE);
+
+        $finish  = '';
+        $calls   = [];
+        $txt     = '';
+        $linebuf = '';
+        $http    = 0;
+        $errbuf  = '';
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+            'User-Agent: ' . $user_agent,
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 180);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($hch, $header) use (&$http) {
+            if ($http === 0 && preg_match('#^HTTP/\S+\s+(\d+)#', $header, $m)) {
+                $http = (int) $m[1];
+            }
+            return strlen($header);
+        });
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($wch, $chunk) use (&$finish, &$calls, &$txt, &$linebuf, &$http, &$errbuf) {
+            if ($http !== 0 && $http !== 200) {
+                $errbuf .= $chunk;
+                return strlen($chunk);
+            }
+            $linebuf .= $chunk;
+            while (($p = strpos($linebuf, "\n")) !== false) {
+                $line = rtrim(substr($linebuf, 0, $p), "\r");
+                $linebuf = substr($linebuf, $p + 1);
+                if ($line === '' || strpos($line, 'data:') !== 0) { continue; }
+                $pl = trim(substr($line, 5));
+                if ($pl === '' || $pl === '[DONE]') { continue; }
+
+                $j = json_decode($pl, true);
+                if (!is_array($j)) { continue; }
+
+                $is_tool = isset($j['choices'][0]['delta']['tool_calls']);
+                if (isset($j['choices'][0]['finish_reason']) && $j['choices'][0]['finish_reason']) {
+                    $finish = $j['choices'][0]['finish_reason'];
+                }
+                if ($is_tool) {
+                    foreach ($j['choices'][0]['delta']['tool_calls'] as $tc) {
+                        $i   = isset($tc['index']) ? (int) $tc['index'] : 0;
+                        if (!isset($calls[$i])) {
+                            $calls[$i] = ['id' => '', 'type' => 'function', 'function' => ['name' => '', 'arguments' => '']];
+                        }
+                        if (!empty($tc['id'])) { $calls[$i]['id'] .= $tc['id']; }
+                        if (!empty($tc['function']['name'])) { $calls[$i]['function']['name'] .= $tc['function']['name']; }
+                        if (!empty($tc['function']['arguments'])) { $calls[$i]['function']['arguments'] .= $tc['function']['arguments']; }
+                    }
+                    continue;
+                }
+                if (isset($j['choices'][0]['delta']['content']) && is_string($j['choices'][0]['delta']['content'])) {
+                    $txt .= $j['choices'][0]['delta']['content'];
+                }
+                echo 'data: ' . $pl . "\n\n";
+                if (ob_get_level() > 0) { @ob_flush(); }
+                flush();
+            }
+            return strlen($chunk);
+        });
+
+        curl_exec($ch);
+        $curl_err = curl_error($ch);
+        curl_close($ch);
+
+        /* araç desteklenmiyorsa araçsız dene */
+        if ($http !== 200 && $use_tools) {
+            $use_tools = false;
+            $round--;
+            continue;
+        }
+        if ($http !== 200) {
+            $msg = preg_replace('/\s+/', ' ', $errbuf);
+            if ($msg === '' && $curl_err !== '') { $msg = $curl_err; }
+            ybk_sse('[İstek başarısız' . ($http ? ' — HTTP ' . $http : '') . ': ' . substr($msg, 0, 300) . ']');
+            echo "data: [DONE]\n\n"; flush();
+            wp_die();
+        }
+
+        /* araç turu: ara, sonuçları ekle, tekrar gönder */
+        if ($finish === 'tool_calls' && $calls && $round < 3) {
+            $msgs[] = [
+                'role'       => 'assistant',
+                'content'    => $txt !== '' ? $txt : null,
+                'tool_calls' => array_values($calls),
+            ];
+            foreach (array_values($calls) as $c) {
+                $q = '';
+                if (!empty($c['function']['arguments'])) {
+                    $aq = json_decode($c['function']['arguments'], true);
+                    if (isset($aq['query'])) { $q = trim((string) $aq['query']); }
+                }
+                if ($q === '') { $q = 'genel bilgi'; }
+                ybk_sse(['note' => '🔍 «' . $q . '» aranıyor…']);
+                $msgs[] = [
+                    'role'        => 'tool',
+                    'tool_call_id' => $c['id'],
+                    'content'     => ybk_web_search($q),
+                ];
+            }
+            continue;
+        }
+        break;
     }
-    curl_close($ch);
+
+    echo "data: [DONE]\n\n"; flush();
     wp_die();
 }
 
