@@ -18,6 +18,7 @@ get_header();
       <small><?php echo esc_html($ybk['tagline']); ?></small>
     </div>
     <div class="ybk-tools">
+      <button class="ybk-tool" id="ybkVoice" title="Sesli okuma aç/kapat">🔊 SES</button>
       <button class="ybk-tool" id="ybkBioBtn" title="Karakterin biyografisi">BİYOGRAFİ</button>
       <button class="ybk-tool" id="ybkExport" title="Sohbeti indir">↓ KAYDET</button>
       <button class="ybk-tool" id="ybkClear" title="Sohbeti temizle">× TEMİZLE</button>
@@ -31,7 +32,8 @@ get_header();
 
   <div class="ybk-ft">
     <span class="ybk-prompt">&gt;</span>
-    <input class="ybk-in" id="ybkIn" placeholder="mesajını yaz..." autocomplete="off">
+    <input class="ybk-in" id="ybkIn" placeholder="mesajını yaz ya da 🎙 ile sesli sor..." autocomplete="off">
+    <button class="ybk-mic" id="ybkMic" title="Sesli sor">🎙</button>
     <button class="ybk-go" id="ybkGo">Gönder</button>
   </div>
 </div>
@@ -123,6 +125,7 @@ get_header();
     var text = inp.value.trim();
     if (!text || busy) return;
     inp.value = '';
+    if (window.speechSynthesis) speechSynthesis.cancel();
     busy = true; go.disabled = true; setState(true);
     document.getElementById('ybkWelcome').style.display = 'none';
     add('ybk-me', text);
@@ -176,6 +179,7 @@ get_header();
       typing(false);
       history.push({role: 'assistant', content: full}); save();
       busy = false; go.disabled = false; setState(false);
+      speak(full);
       inp.focus();
     }).catch(function (e) {
       typing(false);
@@ -214,6 +218,91 @@ get_header();
   document.getElementById('ybkBioBtn').onclick = function () { bio.hidden = false; };
   document.getElementById('ybkBioX').onclick = function () { bio.hidden = true; };
   bio.onclick = function (e) { if (e.target === bio) bio.hidden = true; };
+
+  /* ---- sesli okuma: doğal Türkçe ses seçimi ---- */
+  var voiceOn = localStorage.getItem('ybk_voice') !== '0';
+  var voiceBtn = document.getElementById('ybkVoice');
+  function refreshVoiceBtn() {
+    voiceBtn.textContent = voiceOn ? '🔊 SES' : '🔇 SESSİZ';
+    voiceBtn.classList.toggle('ybk-on', voiceOn);
+  }
+  refreshVoiceBtn();
+  voiceBtn.onclick = function () {
+    voiceOn = !voiceOn;
+    localStorage.setItem('ybk_voice', voiceOn ? '1' : '0');
+    refreshVoiceBtn();
+    if (!voiceOn && window.speechSynthesis) speechSynthesis.cancel();
+  };
+
+  var trVoice = null;
+  function loadVoices() {
+    if (!window.speechSynthesis) return;
+    var vs = speechSynthesis.getVoices();
+    var tr = vs.filter(function (v) { return v.lang && v.lang.indexOf('tr') === 0; });
+    trVoice =
+      tr.filter(function (v) { return /natural|online/i.test(v.name); })[0] ||
+      tr.filter(function (v) { return /google/i.test(v.name); })[0] ||
+      tr[0] || null;
+  }
+  if (window.speechSynthesis) {
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function speak(text) {
+    if (!voiceOn || !window.speechSynthesis || !text) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'tr-TR';
+      u.rate = 1.03;
+      if (trVoice) u.voice = trVoice;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  /* ---- mikrofon: sesli soru ---- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var mic = document.getElementById('ybkMic');
+  if (!SR) {
+    mic.style.display = 'none';
+  } else {
+    var rec = new SR();
+    rec.lang = 'tr-TR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    var listening = false;
+    mic.onclick = function () {
+      if (listening) { try { rec.stop(); } catch (e) {} return; }
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      try { rec.start(); } catch (e) {}
+    };
+    rec.onstart = function () {
+      listening = true;
+      mic.classList.add('ybk-live');
+      inp.placeholder = 'dinliyorum... konuş';
+    };
+    rec.onend = function () {
+      listening = false;
+      mic.classList.remove('ybk-live');
+      inp.placeholder = 'mesajını yaz ya da 🎙 ile sesli sor...';
+    };
+    rec.onerror = function () {
+      listening = false;
+      mic.classList.remove('ybk-live');
+      inp.placeholder = 'ses alınamadı — yazarak deneyebilirsin';
+    };
+    rec.onresult = function (e) {
+      var t = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        t += e.results[i][0].transcript;
+      }
+      inp.value = t;
+      if (e.results[e.results.length - 1].isFinal) {
+        setTimeout(function () { send(); }, 150);
+      }
+    };
+  }
 
   go.onclick = send;
   inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
