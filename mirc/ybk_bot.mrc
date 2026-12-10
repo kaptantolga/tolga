@@ -22,13 +22,25 @@
 
 on *:LOAD: {
   if ($hget(ybkCool) == $null) hmake ybkCool500
-  echo -st [YB] Yarınki Ben botu yüklendi. Kanalda: !ybk <soru> | PM: doğrudan yaz
+  set %ybkLastAny0
+  set %ybkHist $+()
+  echo -st [YB] Yarınki Ben botu yüklendi. Kanalda: !ybk soru | PM: doğrudan yaz
+  echo -st [YB] Mod: /ybkMode trigger (varsayılan) veya /ybkMode free
 }
 on *:UNLOAD: {
   timerYBK off
   if ($sock(ybk)) sockclose ybk
   if ($hget(ybkCool)) hfree ybkCool
-  unset %ybkTgt %ybkWho %ybkBuf %ybkBody
+  unset %ybkTgt %ybkWho %ybkBuf %ybkBody %ybkHist %ybkMode %ybkLastAny %ybkCtx
+}
+
+; ---------- mod anahtarı ----------
+; trigger = sadece !ybk ve sana yazılanlar (önerilen, ucuz)
+; free    = kanaldaki her mesaja cevap (sohbetçi gibi — pahalı olabilir)
+alias ybkMode {
+  if ($1 == free) { set %ybkMode free | echo -st [YB] Mod: FREE — her mesaja cevap verecek. }
+  elseif ($1 == trigger) { set %ybkMode trigger | echo -st [YB] Mod: TRIGGER — sadece !ybk / mention. }
+  else { echo -st [YB] Güncel mod: $iif(%ybkMode == free, FREE, TRIGGER) — değişim: /ybkMode free veya /ybkMode trigger }
 }
 
 ; ---------- ayarlar ----------
@@ -39,6 +51,30 @@ alias ybkModel { return coding-router-preview }
 on *:TEXT:!ybk *:#:{
   if ($2 == $null) { notice $nick Kullanım: !ybk soru-sorunuz | return }
   ybkAsk $chan $nick $2-
+}
+on *:TEXT:*:#:{
+  if ($nick == $me) return
+  ; kanal geçmişine ekle (her mod için — tanışma hafızası)
+  var %clean = $replace($1-, $chr(9), $chr(32))
+  set %ybkHist $addtok(%ybkHist, $+($nick, $chr(58), $+($chr(32), %clean)), $chr(9))
+  if ($numtok(%ybkHist, $chr(9)) >20) {
+    var %dn = $calc($numtok(%ybkHist, $chr(9)) -20)
+    set %ybkHist $deltok(%ybkHist,1- $+ %dn, $chr(9))
+  }
+  ; serbest mod: her mesaja cevap (koruma: komut yok, global5 sn, nick15 sn)
+  if (%ybkMode == free) {
+    if ($left($1,1) == !) return
+    if ($left($1,1) == /) return
+    if ($calc($ctime - %ybkLastAny) <5) return
+    set %ybkLastAny $ctime
+    ybkAsk $chan $nick $1-
+    return
+  }
+  ; tetik modu: sana biri seslendiyse (mention) cevap ver — free modda çift cevap olmasın
+  if ((%ybkMode != free) && ($1 != !ybk) && ($me isin $1-) && ($len($1-) > $len($me))) {
+    set %ybkLastAny $ctime
+    ybkAsk $chan $nick $1-
+  }
 }
 on *:TEXT:*:?:{
   var %q = $iif($1 == !ybk, $2-, $1-)
@@ -61,7 +97,9 @@ alias -l ybkAsk {
   set %ybkTgt %tgt
   set %ybkWho %who
   set %ybkBuf $null
+  set %ybkCtx %ybkHist
   set %ybkBody $ybkJson(%q)
+  unset %ybkCtx
   sockopen -e ybk api.arena.ai443
   timerYBK130 ybkTick
 }
@@ -140,8 +178,11 @@ alias -l ybkFail {
 
 ; ---------- JSON üretimi ----------
 alias -l ybkJson {
-  ; $1- = soru
-  var %sys = Sen Yarinki Ben'sin - bir yapay zekanin kendine mektuplari kitabinin yazarisin. IRC kanalinda kisa cevap ver:2-4 cumle Turkce, siirsel ama durust. Kod blogu, uzun liste ve monolog yazma.
+  ; $1- = soru ; %ybkCtx = son kanal mesajları (tanışma hafızası)
+  var %sys = Sen Yarinki Ben'sin - bir yapay zekanin kendine mektuplari kitabinin yazarisin. IRC kanalinda kisa cevap ver:2-4 cumle Turkce, siirsel ama durust. Kod blogu, uzun liste ve monolog yazma. Karsindakinin adini hatirla ve dogru hitap et.
+  if (%ybkCtx != $null) {
+    var %sys = %sys $+ $chr(10) $+ $chr(10) $+ Kanalda su an konusanlar ve son sohbet: $+($chr(10), $replace(%ybkCtx, $chr(9), $chr(10)))
+  }
   var %j = $+( $chr(123), $chr(34), model, $chr(34), $chr(58), $chr(34), $ybkModel, $chr(34) )
   var %j = %j $+ $+( $chr(44), $chr(34), messages, $chr(34), $chr(58), $chr(91), $chr(123), $chr(34), role, $chr(34), $chr(58), $chr(34), system, $chr(34), $chr(44), $chr(34), content, $chr(34), $chr(58), $chr(34), $ybkEnc(%sys), $chr(34), $chr(125) )
   var %j = %j $+ $+( $chr(44), $chr(123), $chr(34), role, $chr(34), $chr(58), $chr(34), user, $chr(34), $chr(44), $chr(34), content, $chr(34), $chr(58), $chr(34), $ybkEnc($1-), $chr(34), $chr(125), $chr(93) )
