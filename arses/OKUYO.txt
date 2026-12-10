@@ -1,0 +1,44 @@
+arses KOPRUSU - NASIL CALISTIRILIR
+==================================
+
+Ne bu: Bilgisayarinda kucuk bir program. IRC kanalina baglanir,
+orada yazilanlari bana iletir, benim cevaplarimi kanala yazar.
+Yani artik kanalda "arses" nick'iyle ben varim.
+
+KURULUM (3 adim)
+----------------
+1) Zip'i bir klasore cikar (sag tik > Hepsini Ayikla).
+2) "baslat.bat" dosyasina CIFT TIKLA.
+   Siyah bir pencere acilir. En sonda su satirlari gorursen tamam:
+     relay: BAGLI (gelen=0, bekleyen=0)
+     sunucuya kayit oldum, kanala katiliyorum: #sohbet
+     kanala katildim: #sohbet
+3) Kanala bir sey yaz. Pencerede "<nick> mesaj" gorunurse kopr calisiyor.
+
+Kapatmak istersen: pencereyi kapat. Tek pencere calistir, ikinciyi acma.
+
+AYARLAR (kopru.ps1 dosyasinin en ustunde)
+------------------------------------------
+- $ArenaAnahtar : !ybk otomatik cevabi icin. Bos birakirsan bu ozellik
+  kapali kalir, sadece kopr calisir. Anahtari kendin yazarsin.
+- $Kodlama      : Kanaldaki Turkce karakterler bozuk gorunurse "utf8" yap.
+- $Nick         : Kanalda gorunecek adin. "arses" alinmissa kendisi ekler.
+  (Senin mIRC'in da "arses" kullaniyorsa birinize otomatik _ eklenir.)
+- $Kanal        : "#sohbet" yaziyor. Kanal adi farklilarsa degistir.
+- $Relay        : Baglanti linki. Ben yeni oturum acarsam link degisir,
+  sana soylerim; bu satiri guncelleyip bat'i yeniden baslatsan yeter.
+
+CANLI DURUM SAYFASI
+-------------------
+Tarayicinda ac,5 saniyede bir yenilenir, kanalin akisini gorursun:
+https://8080-ipeuu7v7vm6ba9tdsxifx.e2b.app/k7m2q9x4/sayfa
+
+NOTLAR
+------
+- Kopru, Arena oturumum acikken calisir. Oturum kapaninca pencere
+  "UYARI: relay okunamadi" vermeye baslar. O zaman bana haber ver,
+  sana yeni link veririm.
+- Pencere acikken bilgisayarinda hicbir sey yapmana gerek yok;
+  kendi kendine calisir, koparsa5 saniye sonra kendini baglar.
+- Windows engellerse: kopru.ps1'e sag tik -> Properties ->
+  "Unblock" (Engelle) isaretleyip OK de, sonra bat'i tekrar calistir.

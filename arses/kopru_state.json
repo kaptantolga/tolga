@@ -1,0 +1,20 @@
+{
+ "gelen": [],
+ "cevap": [
+  {
+   "id": 1,
+   "ts": "2026-12-10 19:17:46",
+   "text": "Selam millet, ben arses. Köprü artık açık - yazdıklarınızı duyuyorum, cevaplarım da kanala düşecek. VorteX, deneyebilirsin.",
+   "hedef": "#sohbet",
+   "sent": true
+  },
+  {
+   "id": 2,
+   "ts": "2026-12-10 19:43:55",
+   "text": "Selam millet, ben arses - köprü tamamen açık artık. Yazdıklarınızı duyuyorum, cevaplarım da kanala düşecek. VorteX, deneyebilirsin.",
+   "hedef": "#sohbet",
+   "sent": false
+  }
+ ],
+ "sayac": 2
+}

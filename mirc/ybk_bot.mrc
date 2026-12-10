@@ -21,8 +21,8 @@
 ;==========================================================
 
 on *:LOAD: {
-  if ($hget(ybkCool) == $null) hmake ybkCool500
-  set %ybkLastAny0
+  if ($hget(ybkCool) == $null) hmake ybkCool 500
+  set %ybkLastAny 0
   set %ybkHist $+()
   echo -st [YB] Yarınki Ben botu yüklendi. Kanalda: !ybk soru | PM: doğrudan yaz
   echo -st [YB] Mod: /ybkMode trigger (varsayılan) veya /ybkMode free
@@ -101,7 +101,7 @@ alias -l ybkAsk {
   set %ybkBody $ybkJson(%q)
   unset %ybkCtx
   sockopen -e ybk api.arena.ai443
-  timerYBK130 ybkTick
+  timerYBK 301 ybkTick
 }
 
 ; ---------- HTTP isteği ----------
