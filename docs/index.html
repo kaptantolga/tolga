@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kazan — Bilgisayarın Kazansın 🐸</title>
+<meta name="description" content="Bilgisayarın boştayken maden yapsın, kazanç BONK olarak Solana cüzdanına otomatik ödensin. Şeffaf %2 gelir paylaşımı. Ücretsiz.">
+<style>
+  :root{
+    --bg:#0f1117; --card:#171a23; --line:#262b3a;
+    --txt:#e8eaf0; --mut:#9aa3b5;
+    --xno:#4f5bd5; --xno2:#7c6cf0; --ok:#2ecc71; --warn:#f0c674; --oran:#ff9f43;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,Arial,sans-serif;
+    background:var(--bg); color:var(--txt); line-height:1.6; overflow-x:hidden;
+  }
+  .kapsa{max-width:1040px; margin:0 auto; padding:0 20px}
+
+  /* NAV */
+  nav{
+    position:sticky; top:0; z-index:50; backdrop-filter:blur(12px);
+    background:rgba(15,17,23,.85); border-bottom:1px solid var(--line);
+  }
+  .nav-in{display:flex; align-items:center; justify-content:space-between; height:60px}
+  .logo{font-weight:800; font-size:1.15rem; text-decoration:none; color:var(--txt)}
+  .logo span{color:var(--xno2)}
+  .nav-links{display:flex; gap:22px; align-items:center}
+  .nav-links a{color:var(--mut); text-decoration:none; font-size:.92rem; transition:.15s}
+  .nav-links a:hover{color:var(--txt)}
+  .btn{
+    display:inline-block; padding:12px 26px; border-radius:10px; font-weight:700;
+    text-decoration:none; transition:.18s; cursor:pointer; border:none; font-size:1rem;
+  }
+  .btn-p{background:linear-gradient(135deg,var(--xno),var(--xno2)); color:#fff; box-shadow:0 4px 24px rgba(79,91,213,.35)}
+  .btn-p:hover{transform:translateY(-2px); box-shadow:0 8px 32px rgba(79,91,213,.5)}
+  .btn-g{background:transparent; color:var(--txt); border:1px solid var(--line)}
+  .btn-g:hover{border-color:var(--xno2)}
+  .btn-sm{padding:9px 18px; font-size:.9rem}
+
+  /* HERO */
+  .hero{padding:90px 0 70px; text-align:center; position:relative}
+  .hero::before{
+    content:""; position:absolute; inset:-40% -20% auto; height:520px; z-index:-1;
+    background:radial-gradient(ellipse at 50% 0%, rgba(124,108,240,.22), transparent 65%);
+  }
+  .rozet{
+    display:inline-block; padding:6px 16px; border-radius:99px; font-size:.82rem;
+    background:rgba(124,108,240,.14); color:var(--xno2); border:1px solid rgba(124,108,240,.35);
+    margin-bottom:22px; font-weight:600;
+  }
+  .hero h1{font-size:clamp(2.1rem,5.5vw,3.6rem); font-weight:900; line-height:1.15; margin-bottom:18px}
+  .hero h1 em{font-style:normal; background:linear-gradient(135deg,#7c6cf0,#4dd0e1); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .hero p.alt{font-size:1.13rem; color:var(--mut); max-width:640px; margin:0 auto 34px}
+  .hero-cta{display:flex; gap:14px; justify-content:center; flex-wrap:wrap}
+  .guven{margin-top:26px; display:flex; gap:26px; justify-content:center; flex-wrap:wrap; color:var(--mut); font-size:.87rem}
+  .guven b{color:var(--ok)}
+
+  /* ADIMLAR */
+  section{padding:64px 0}
+  .bolum-bas{text-align:center; margin-bottom:44px}
+  .bolum-bas h2{font-size:1.9rem; font-weight:800; margin-bottom:10px}
+  .bolum-bas p{color:var(--mut); max-width:560px; margin:0 auto}
+  .adimlar{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:18px}
+  .adim{
+    background:var(--card); border:1px solid var(--line); border-radius:14px; padding:26px 22px;
+    position:relative; transition:.18s;
+  }
+  .adim:hover{border-color:var(--xno); transform:translateY(-3px)}
+  .adim .no{
+    width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    background:rgba(124,108,240,.16); color:var(--xno2); font-weight:800; margin-bottom:14px;
+  }
+  .adim h3{font-size:1.05rem; margin-bottom:8px}
+  .adim p{color:var(--mut); font-size:.92rem}
+  .ok{display:flex; align-items:center; justify-content:center; color:var(--xno2); font-size:1.6rem; margin:6px 0}
+
+  /* ÖZELLİKLER */
+  .ozellikler{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:18px}
+  .oz{
+    background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px;
+  }
+  .oz .ikon{font-size:1.7rem; margin-bottom:12px}
+  .oz h3{font-size:1.02rem; margin-bottom:8px}
+  .oz p{color:var(--mut); font-size:.92rem}
+
+  /* RAKAMLAR */
+  .rakamlar{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:18px}
+  .rak{
+    text-align:center; background:linear-gradient(180deg,rgba(124,108,240,.09),transparent);
+    border:1px solid var(--line); border-radius:14px; padding:30px 16px;
+  }
+  .rak .buyuk{font-size:2.1rem; font-weight:900; color:var(--xno2); line-height:1.2}
+  .rak .etiket{color:var(--mut); font-size:.88rem; margin-top:6px}
+
+  /* ŞEFFAFLIK */
+  .seffaf{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:34px; display:grid; grid-template-columns:1fr 1fr; gap:30px; align-items:center;
+  }
+  .seffaf h2{font-size:1.5rem; margin-bottom:12px}
+  .seffaf p{color:var(--mut); font-size:.95rem; margin-bottom:10px}
+  .ucret-tablo{width:100%; border-collapse:collapse; font-size:.93rem}
+  .ucret-tablo td{padding:11px 14px; border-bottom:1px solid var(--line)}
+  .ucret-tablo tr:last-child td{border-bottom:none}
+  .ucret-tablo td:last-child{text-align:right; font-weight:700}
+  .vurgu{color:var(--oran)}
+
+  /* İNDİRME */
+  .indir-blok{
+    text-align:center; background:linear-gradient(135deg,rgba(79,91,213,.16),rgba(124,108,240,.08));
+    border:1px solid rgba(124,108,240,.35); border-radius:20px; padding:52px 26px;
+  }
+  .indir-blok h2{font-size:1.8rem; font-weight:800; margin-bottom:12px}
+  .indir-blok p{color:var(--mut); margin-bottom:26px; max-width:520px; margin-left:auto; margin-right:auto}
+  .sistem{margin-top:18px; color:var(--mut); font-size:.84rem}
+
+  /* UYARI */
+  .uyari{
+    display:flex; gap:14px; background:rgba(240,198,116,.07); border:1px solid rgba(240,198,116,.3);
+    border-radius:12px; padding:18px 20px; margin-top:26px; text-align:left;
+  }
+  .uyari .ikon{font-size:1.3rem}
+  .uyari p{color:var(--mut); font-size:.88rem; margin:0}
+  .uyari b{color:var(--warn)}
+
+  footer{border-top:1px solid var(--line); padding:34px 0; text-align:center; color:var(--mut); font-size:.85rem}
+  footer p{margin:6px 0}
+
+  @media(max-width:720px){
+    .seffaf{grid-template-columns:1fr}
+    .nav-links a:not(.btn){display:none}
+    .hero{padding:64px 0 48px}
+    .ok{transform:rotate(90deg)}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="kapsa nav-in">
+    <a class="logo" href="#">🐸 <span>Kazan</span></a>
+    <div class="nav-links">
+      <a href="#nasil">Nasıl çalışır</a>
+      <a href="#ozellikler">Özellikler</a>
+      <a href="#ucret">Ücret</a>
+      <a class="btn btn-p btn-sm" href="#indir">Ücretsiz İndir</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="kapsa">
+    <div class="rozet">🟠 Maden → BONK · Günlük otomatik ödeme</div>
+    <h1>Bilgisayarın boştayken<br><em>kazanmaya başlasın</em></h1>
+    <p class="alt">
+      Kazan, bilgisayarının işlemcisini RandomX madenciliğine yönlendirir.
+      Kazanç <b>BONK</b> olarak Solana cüzdanına otomatik ödenir — <b>ağ ücreti yok, günlük ödeme</b>.
+      Şeffaf <b>%2</b> gelir paylaşımı. Gizli maden yok.
+    </p>
+    <div class="hero-cta">
+      <a class="btn btn-p" href="#indir">⬇ Ücretsiz İndir</a>
+      <a class="btn btn-g" href="#nasil">Nasıl çalışır?</a>
+    </div>
+    <div class="guven">
+      <span>✓ <b>Ücretsiz</b> — gizli ücret yok</span>
+      <span>✓ <b>%2 şeffaf</b> — arayüzde yazılı</span>
+      <span>✓ <b>Açık kaynak</b> XMRig altyapısı</span>
+      <span>✓ <b>Onaylı maden</b> — asla arka planda gizli çalışmaz</span>
+    </div>
+  </div>
+</header>
+
+<section id="nasil">
+  <div class="kapsa">
+    <div class="bolum-bas">
+      <h2>3 adımda maden</h2>
+      <p>Kurulum 2 dakika. Cüzdan adresini yapıştır, başlat — gerisini program halleder.</p>
+    </div>
+    <div class="adimlar">
+      <div class="adim">
+        <div class="no">1</div>
+        <h3>İndir ve aç</h3>
+        <p><b>Kazan-Baslat.bat</b> dosyasına çift tıkla. Python varsa program hemen açılır, yoksa yönlendirme çıkar.</p>
+      </div>
+      <div class="adim">
+        <div class="no">2</div>
+        <h3>Solana cüzdanını yapıştır</h3>
+        <p>Phantom veya Solflare uygulamasından Solana adresini al ve program yapıştır. Kazanç bu adrese BONK olarak gider.</p>
+      </div>
+      <div class="adim">
+        <div class="no">3</div>
+        <h3>🚀 Kur ve Başlat</h3>
+        <p>XMRig otomatik iner, maden başlar. Bakiye her dakika canlı güncellenir (kazanç hızı BONK/dk olarak görünür), eşik dolunca ödeme gelir.</p>
+      </div>
+    </div>
+    <div class="ok">↓</div>
+    <div class="adimlar">
+      <div class="adim" style="border-color:rgba(46,204,113,.4)">
+        <div class="no" style="background:rgba(46,204,113,.15); color:var(--ok)">✓</div>
+        <h3>Otomatik ödeme</h3>
+        <p>Min. eşik <b>15.000 BONK</b>. Havuz ödemeyi gönderir, Solana ağına <b>ağ ücreti olmadan</b> ulaşır.</p>
+      </div>
+      <div class="adim" style="border-color:rgba(46,204,113,.4)">
+        <div class="no" style="background:rgba(46,204,113,.15); color:var(--ok)">✓</div>
+        <h3>Canlı takip</h3>
+        <p>Program ekranında: bu oturum kazancın, toplam ödenen, son ödeme tarihi ve eşik yüzdesi — hepsi gerçek API verisi.</p>
+      </div>
+      <div class="adim" style="border-color:rgba(46,204,113,.4)">
+        <div class="no" style="background:rgba(46,204,113,.15); color:var(--ok)">✓</div>
+        <h3>Açılışta otomatik</h3>
+        <p>İstersen bilgisayar açılır açılmaz maden başlasın. İstediğin an tek tuşla durur.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ozellikler">
+  <div class="kapsa">
+    <div class="bolum-bas">
+      <h2>Neden Kazan?</h2>
+      <p>Diğer madencilik araçlarından farkı: şeffaflık ve BONK ödemesi.</p>
+    </div>
+    <div class="ozellikler">
+      <div class="oz">
+        <div class="ikon">⚡</div>
+        <h3>Hızlı ödeme</h3>
+        <p>Solana ağı: onay <b>~400 ms</b>, havuz ödemelerinde <b>ağ ücreti yok</b>. Havuz gönderdiğinde cüzdanında hızla görünür.</p>
+      </div>
+      <div class="oz">
+        <div class="ikon">🔍</div>
+        <h3>Şeffaf %2 gelir paylaşımı</h3>
+        <p>Her 49 dakikada 1 dakika geliştirici havuzu. Yüzde arayüzde sürekli yazıyor — gizli kesinti yok.</p>
+      </div>
+      <div class="oz">
+        <div class="ikon">🛡</div>
+        <h3>Onaylı madencilik</h3>
+        <p>Madencilik yalnızca sen başlatınca çalışır. Arka planda gizli maden YAPILMAZ — bu hem yasal hem etik kırmızı çizgi.</p>
+      </div>
+      <div class="oz">
+        <div class="ikon">📊</div>
+        <h3>Gerçek kazanç paneli</h3>
+        <p>Tahmin yok: oturum kazancın, ödenen toplam ve son ödeme tarihi doğrudan havuz API'sinden okunur.</p>
+      </div>
+      <div class="oz">
+        <div class="ikon">🖥</div>
+        <h3>Her PC ayrı worker</h3>
+        <p>Aynı cüzdanla 2. bilgisayar açsan bile havuz panelinde makine adına göre ayrı listelenir.</p>
+      </div>
+      <div class="oz">
+        <div class="ikon">🇹🇷</div>
+        <h3>Türkçe arayüz</h3>
+        <p>Kurulum sihirbazı, log analizi ve Defender rehberi tamamen Türkçe. Teknik bilgi gerekmez.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="rakamlar">
+  <div class="kapsa">
+    <div class="bolum-bas">
+      <h2>Rakamlarla</h2>
+      <p>Düşük eşik, günlük tur — BONK mikro ödemeler için tasarlandı.</p>
+    </div>
+    <div class="rakamlar">
+      <div class="rak">
+        <div class="buyuk">15.000</div>
+        <div class="etiket">BONK minimum ödeme eşiği</div>
+      </div>
+      <div class="rak">
+        <div class="buyuk">~400 ms</div>
+        <div class="etiket">Solana onay süresi</div>
+      </div>
+      <div class="rak">
+        <div class="buyuk">₺0</div>
+        <div class="etiket">Havuz ödeme ağ ücreti</div>
+      </div>
+      <div class="rak">
+        <div class="buyuk">%2</div>
+        <div class="etiket">Şeffaf geliştirici payı</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="ucret">
+  <div class="kapsa">
+    <div class="seffaf">
+      <div>
+        <h2>💰 Ücret şeffaflığı</h2>
+        <p>Kazan <b>ücretsizdir</b>. Program hiçbir şeyi gizlice kesmez.</p>
+        <p>Kazancın havuzda üretilir, dönüşüm ve ödeme havuzun kurallarıyla yapılır. Aşağıda her kalem yazılı:</p>
+        <div class="uyari">
+          <div class="ikon">🛡</div>
+          <p><b>Defender uyarısı normaldir:</b> Tüm antivirüsler madencilik yazılımlarını işaretler. XMRig açık kaynaktır; paketteki ve <code>github.com/xmrig</code> sayfasındaki dosyalar güvenlidir. Programda adım adım izin rehberi var.</p>
+        </div>
+      </div>
+      <div>
+        <table class="ucret-tablo">
+          <tr><td>Uygulama indirme</td><td style="color:var(--ok)">Ücretsiz</td></tr>
+          <tr><td>Geliştirici payı</td><td class="vurgu">%2</td></tr>
+          <tr><td>Havuz payı (dönüşüm dahil)</td><td>%1 → <b>referral ile %0,75</b></td></tr>
+          <tr><td>Havuz ödeme ağ ücreti</td><td style="color:var(--ok)">0</td></tr>
+          <tr><td>Gizli maden / arka plan</td><td style="color:var(--ok)">Yok</td></tr>
+          <tr><td>Ödeme sıklığı</td><td>Günlük otomatik</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="android">
+  <div class="kapsa">
+    <div class="indir-blok">
+      <h2>📱 Android (Telefon)</h2>
+      <p>
+        Aynı maden artık telefonda: <b>arm64</b> Android cihaza APK olarak kurulur,
+        PC ile <b>aynı havuz, aynı worker ve referral</b> ile çalışır. Ekran kapalıyken de
+        öne plan servisi + görünür bildirimle madenciliğe devam eder; hız, kabul ve
+        unMineable bakiyesi canlı görünür.
+      </p>
+      <a class="btn btn-p" style="font-size:1.05rem; padding:14px 34px"
+         href="https://github.com/kaptantolga/tolga/releases/download/android-latest/Kazan-BONK-arm64.apk">
+        ⬇ APK İndir (arm64 · ~1 MB)
+      </a>
+      <div class="sistem">
+        Android 8.0+ (64-bit) · kurulumda "bilinmeyen kaynaklar" izni ·
+        güncellemede önce eski APK'yı kaldır (imza her derlemede değişir)
+      </div>
+      <div class="uyari">
+        <div class="ikon">🔋</div>
+        <p>
+          <b>Telefon notu:</b> Madencilik cihazı ısıtır ve pil harcar — şarjda ve serin
+          ortamda kullan. Telefonda ücret döngüsü yoktur (kesintisiz madencilik).
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="indir">
+  <div class="kapsa">
+    <div class="indir-blok">
+      <h2>🚀 Hemen başla</h2>
+      <p>
+        Zip'i indir, çıkar, <b>Kazan-Baslat.bat</b>'a çift tıkla.
+        Solana cüzdan adresini yapıştır — maden başlasın.
+      </p>
+      <a class="btn btn-p" style="font-size:1.1rem; padding:16px 40px"
+         href="https://drive.google.com/uc?export=download&id=150JGgYjV1L3VMJ5ksNrMkE0hevKCSUFx">
+        ⬇ kazan-bonk-mvp.zip İndir (22 KB)
+      </a>
+      <div class="sistem">
+        Windows 10/11 · Python 3 (python.org) · 64-bit · CPU madenciliği (GPU gerekmez)
+      </div>
+      <div class="uyari">
+        <div class="ikon">💡</div>
+        <p>
+          <b>Dürüstlük notu:</b> Kazanç bilgisayarının gücüne bağlıdır. Eski/az işlemcili
+          makinelerde aylık kazanç küçük olabilir — bu bir öğrenme ve deney projesidir,
+          zenginleştirme vaadi değildir. Elektrik faturanı göz önünde bulundur.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="kapsa">
+    <p>🐸 <b>Kazan</b> — Bilgisayarın Kazansın · BONK madencilik istemcisi</p>
+    <p>Madencilik yalnızca kullanıcının açık rızasıyla çalışır. Seed/özel anahtar ASLA istenmez.</p>
+    <p>Vergi ve ülke mevzuatı kullanıcıya aittir · XMRig açık kaynak altyapı</p>
+  </div>
+</footer>
+
+</body>
+</html>

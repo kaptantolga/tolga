@@ -1,0 +1,65 @@
+plugins {
+    id 'com.android.application'
+}
+
+// CI, geçici bir imza anahtarı üretir ve yollarını ortam değişkeniyle iletir.
+// Anahtar HİÇBİR zaman repoya girmez (repo herkese açık).
+def ksYol = System.getenv("KAZAN_KS_FILE")
+
+android {
+    namespace 'com.kaptantolga.kazan'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.kaptantolga.kazan"
+        minSdk 26
+        // Hedef 28: sideload uygulaması; cihaz veri dizinindeki binary'yi
+        // çalıştırma izni (Termux yöntemi) ve basit bildirim/FGS davranışı için.
+        targetSdk 28
+        versionCode 2
+        versionName "1.1"
+    }
+
+    signingConfigs {
+        release {
+            if (ksYol != null) {
+                storeFile file(ksYol)
+                storePassword System.getenv("KAZAN_KS_PASS")
+                keyAlias System.getenv("KAZAN_KS_ALIAS")
+                keyPassword System.getenv("KAZAN_KS_KEY_PASS")
+                // v1 + v2: eski/özel Android sürümlerinde kurulum uyumu için
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksYol != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // libxmrig.so dosyasını kurulumda açıp (0755) çalıştırabilmek için.
+            useLegacyPackaging = true
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

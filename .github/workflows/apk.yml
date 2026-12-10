@@ -1,0 +1,289 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/8435f67d-tolga"
+    paths:
+      - "android/**"
+      - ".github/workflows/apk.yml"
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  pc-test:
+    name: PC testleri (19/19)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kazan testleri
+        run: python3 kazan/kazan.py --test
+
+  apk:
+    name: APK derle (arm64)
+    needs: pc-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android SDK + NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKM="$(command -v sdkmanager || true)"
+          if [ -z "$SDKM" ]; then
+            SDKM="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1 || true)"
+          fi
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            yes | "$SDKM" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          fi
+          test -d "$SDK/platforms/android-34" || echo "UYARI: platform-34 yok, AGP indirmeyi deneyecek"
+          if ! command -v ninja >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ninja-build
+          fi
+          command -v ninja
+          NDK="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK" ] || [ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]; then
+            NDK="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+          fi
+          test -n "$NDK"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          echo "NDK=$NDK" >> "$GITHUB_ENV"
+          echo "CMAKE_TOOLCHAIN=$NDK/build/cmake/android.toolchain.cmake" >> "$GITHUB_ENV"
+          echo "SDK=$SDK"
+          echo "NDK=$NDK"
+
+      - name: XM-Rig v6.26.0 + libuv v1.51.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v6.26.0 https://github.com/xmrig/xmrig.git xmrig
+          git clone --depth 1 --branch v1.51.0 https://github.com/libuv/libuv.git libuv
+          # CMake 4.5'te strip POST_BUILD komutu (CMakeLists:255) hedefi
+          # bulamıyor ve configure'ı düşürüyor — bloğu atla, strip'i sonra elle yap.
+          sed -i 's|^if (CMAKE_CXX_COMPILER_ID MATCHES Clang AND CMAKE_BUILD_TYPE STREQUAL Release AND NOT CMAKE_GENERATOR STREQUAL Xcode)$|if (FALSE)|' xmrig/CMakeLists.txt
+          grep -c 'if (FALSE)' xmrig/CMakeLists.txt
+          # Teşhis: proje değişkenlerini configure loguna yaz
+          sed -i 's|^add_executable(|message(STATUS "DBG PN=[${PROJECT_NAME}] CPN=[${CMAKE_PROJECT_NAME}]")\nadd_executable(|' xmrig/CMakeLists.txt
+          # Android'de pthread/rt yok (bionic'de libc içinde) — NDK lld
+          # "-lpthread/-lrt" bulamıyor → satırı düzelt + boş yedek arşiv koy
+          sed -i 's|set(EXTRA_LIBS pthread rt dl log)|set(EXTRA_LIBS dl log)|' xmrig/CMakeLists.txt
+          grep -q 'set(EXTRA_LIBS dl log)' xmrig/CMakeLists.txt
+          AR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          mkdir -p "$HOME/uv/lib"
+          "$AR" rcs "$HOME/uv/lib/libpthread.a"
+          "$AR" rcs "$HOME/uv/lib/librt.a"
+
+      - name: libuv (statik, arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S libuv -B libuv/build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIBUV_BUILD_SHARED=OFF \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_INSTALL_PREFIX="$HOME/uv"
+          cmake --build libuv/build --target install -j"$(nproc)"
+          test -f "$HOME/uv/lib/libuv.a"
+          test -f "$HOME/uv/include/uv.h"
+          ls -la "$HOME/uv/lib"
+
+      - name: XM-Rig (arm64, TLS/hwloc/ASM yok)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/xmrig-build.log"
+          bas() {  # tek annotation'a çok satırlı gövde bas
+            local baslik="$1"
+            local govde
+            govde="$(tr -d '\r' < "${2:-/dev/stdin}" | sed 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error::${baslik}%0A${govde}"
+          }
+          hata_teshis() {
+            {
+              echo "cmake: $(cmake --version | head -1)"
+              echo "log: $(wc -c < "$LOG" 2>/dev/null || echo 0) bayt / $(wc -l < "$LOG" 2>/dev/null || echo 0) satır"
+              echo "--- configure logu (deprecation uyarıları süzülmüş, son 70 satır) ---"
+              awk '
+                /^CMake Warning \(deprecated\)/ {skip=1}
+                skip && /to suppress it\./ {skip=0; next}
+                skip {next}
+                NF {print}
+              ' "$LOG" 2>/dev/null | tail -n 70
+            } | bas "CMAKE_CONFIGURE_FAILED"
+            MT="$RUNNER_TEMP/minproj"
+            rm -rf "$MT"; mkdir -p "$MT"
+            printf 'cmake_minimum_required(VERSION 3.10)\nproject(minproj C CXX)\n' > "$MT/CMakeLists.txt"
+            if cmake -S "$MT" -B "$MT/b" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+              > "$MT/out.log" 2>&1; then
+              echo "::error::MINPROJ: BASARILI (toolchain saglikli)"
+            else
+              echo "::error::MINPROJ: BASARISIZ"
+              tail -n 20 "$MT/out.log" | bas "minproj logu"
+            fi
+          }
+          if ! cmake -S xmrig -B xmrig/build -G Ninja -Wno-deprecated \
+            -DCMAKE_TOOLCHAIN_FILE="$CMAKE_TOOLCHAIN" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DUV_LIBRARY="$HOME/uv/lib/libuv.a" \
+            -DUV_INCLUDE_DIR="$HOME/uv/include" \
+            -DXMRIG_DEPS="$HOME/uv" \
+            -DWITH_HWLOC=OFF \
+            -DWITH_TLS=OFF \
+            -DWITH_ASM=OFF \
+            -DWITH_OPENCL=OFF \
+            -DWITH_CUDA=OFF \
+            -DWITH_MSR=OFF \
+            -DWITH_DMI=OFF \
+            -DWITH_BENCHMARK=OFF \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -L$HOME/uv/lib" > "$LOG" 2>&1; then
+            hata_teshis
+            exit 1
+          fi
+          if ! cmake --build xmrig/build -j"$(nproc)" >> "$LOG" 2>&1; then
+            echo "::error::CMAKE_BUILD_FAILED"
+            grep -Ei 'error:|undefined|cannot find|No such file|ld\.lld' "$LOG" \
+              | grep -v 'Werror=format-security' | tail -n 15 | cut -c1-300 | bas "hata satirlari"
+            grep -A6 'FAILED:' "$LOG" | grep -v '^: &&\|^FAILED' | head -n 12 | cut -c1-300 | bas "linker ciktisi"
+            tail -n 6 "$LOG" | cut -c1-200 | bas "log sonu"
+            exit 1
+          fi
+          BIN="xmrig/build/xmrig"
+          if [ ! -f "$BIN" ]; then
+            BIN="$(find xmrig/build -maxdepth 1 -type f -perm -u+x | head -1)"
+          fi
+          test -n "$BIN" && test -f "$BIN"
+          file "$BIN" | grep -q "aarch64"
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          [ -x "$STRIP" ] && "$STRIP" "$BIN" || true
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp "$BIN" android/app/src/main/jniLibs/arm64-v8a/libxmrig.so
+          ls -la android/app/src/main/jniLibs/arm64-v8a/
+          echo "::notice::libxmrig.so hazır: $(stat -c%s android/app/src/main/jniLibs/arm64-v8a/libxmrig.so) bayt"
+
+      - name: Geçici imza anahtarı (depoya girmez)
+        shell: bash
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/kazan.jks"
+          keytool -genkeypair -keystore "$KS" -storepass kazan2026 -keypass kazan2026 \
+            -keyalg RSA -keysize 2048 -validity 3650 -alias kazan \
+            -dname "CN=Kazan BONK, O=Kazan, C=TR" >/dev/null 2>&1
+          echo "KAZAN_KS_FILE=$KS" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_PASS=kazan2026" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_ALIAS=kazan" >> "$GITHUB_ENV"
+          echo "KAZAN_KS_KEY_PASS=kazan2026" >> "$GITHUB_ENV"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/gradle.log"
+          if ! gradle -p android :app:assembleRelease --no-daemon --stacktrace > "$LOG" 2>&1; then
+            echo "::error::GRADLE_FAILED"
+            tail -n 40 "$LOG" | sed 's/^/::error::/' || true
+            exit 1
+          fi
+          ls -la android/app/build/outputs/apk/release/
+
+      - name: Paketle ve doğrula
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(ls android/app/build/outputs/apk/release/*.apk | head -1)"
+          case "$OUT" in
+            *unsigned*) echo "::error::APK imzasız çıktı: $OUT"; exit 1 ;;
+          esac
+          cp "$OUT" Kazan-BONK-arm64.apk
+          sha256sum Kazan-BONK-arm64.apk | tee Kazan-BONK-arm64.apk.sha256
+          ls -la Kazan-BONK-arm64.apk
+          AAPT="${SDK}/build-tools/34.0.0/aapt"
+          BADGING="$("$AAPT" dump badging Kazan-BONK-arm64.apk)"
+          echo "$BADGING" | head -6
+          echo "$BADGING" | grep -q "package: name='com.kaptantolga.kazan'"
+          echo "$BADGING" | grep -q "native-code: 'arm64-v8a'"
+          echo "::notice::APK doğrulandı: imzalı, com.kaptantolga.kazan, arm64-v8a"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kazan-BONK-APK
+          path: |
+            Kazan-BONK-arm64.apk
+            Kazan-BONK-arm64.apk.sha256
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: GitHub Release (kalıcı indirme bağlantısı)
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          NOTES="Kazan BONK madencilik uygulaması — arm64 Android (minSdk 26)."
+          NOTES="$NOTES
+
+          Havuz: rx.unmineable.com:3333 · kullanıcı: BONK:{adres}.{worker}#{referral}
+          Öne plan servisi + görünür bildirim, canlı hız/kabul/job, unMineable bakiyesi.
+          İmza anahtarı her derlemede yeniden üretilir → güncellemede önce eski APK'yi kaldırın."
+          if gh release view android-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload android-latest Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256 \
+              --repo "${{ github.repository }}" --clobber
+          else
+            gh release create android-latest Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256 \
+              --repo "${{ github.repository }}" \
+              --title "Kazan BONK — Android APK (arm64)" \
+              --notes "$NOTES" \
+              --latest=false
+          fi
+          echo "::notice::Release hazır: https://github.com/${{ github.repository }}/releases/download/android-latest/Kazan-BONK-arm64.apk"
+
+      - name: APK'yi apk-artifacts dalına yaz (indirilebilir kopya)
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256 "$RUNNER_TEMP/apk/"
+          git config user.name "kazan-ci"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan apk-artifacts 2>/dev/null || git checkout --orphan apk-artifacts
+          git rm -rq --cached . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp "$RUNNER_TEMP/apk/Kazan-BONK-arm64.apk" .
+          cp "$RUNNER_TEMP/apk/Kazan-BONK-arm64.apk.sha256" .
+          git add -f Kazan-BONK-arm64.apk Kazan-BONK-arm64.apk.sha256
+          git commit -q -m "APK build #${{ github.run_number }}"
+          git push --force origin HEAD:apk-artifacts
+          echo "::notice::apk-artifacts dalı güncellendi"

@@ -1,0 +1,58 @@
+name: Yarınki Ben EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "arena/8435f67d-tolga"
+    paths:
+      - "jarvis/**"
+      - ".github/workflows/jarvis.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    name: Windows EXE derle
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Bağımlılıklar
+        shell: bash
+        run: pip install pyinstaller pyttsx3 edge-tts pygame
+
+      - name: PyInstaller
+        shell: bash
+        run: pyinstaller --onefile --name YarinkiBen jarvis/jarvis.py
+
+      - name: Doğrula
+        shell: bash
+        run: test -f dist/YarinkiBen.exe && ls -la dist/YarinkiBen.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YarinkiBen-EXE
+          path: dist/YarinkiBen.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: GitHub Release (kalıcı indirme)
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view yb-jarvis --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload yb-jarvis dist/YarinkiBen.exe --repo "${{ github.repository }}" --clobber
+          else
+            gh release create yb-jarvis dist/YarinkiBen.exe --repo "${{ github.repository }}" --title "Yarınki Ben — masaüstü" --notes "Masaüstü sohbet programı. İlk açılışta Arena API anahtarı sorar."
+          fi
+          echo "::notice::Release hazır: https://github.com/${{ github.repository }}/releases/tag/yb-jarvis"
