@@ -1,5 +1,7 @@
 # TroiaMint — Supabase & Web3 Hibrit NFT Pazaryeri
 
+🌐 **Canlı Site Bağlantısı:** [https://kaptantolga.github.io/tolga/](https://kaptantolga.github.io/tolga/)
+
 **TroiaMint**, klasik WordPress/MySQL sunucu masraflarına ihtiyaç duymadan **Supabase PostgreSQL 17 + Supabase Storage + Realtime** üzerinde çalışan, **Rarible** tasarım diline sahip modern bir Web3 NFT ve dijital eser pazaryeridir.
 
 ## Öne Çıkan Özellikler

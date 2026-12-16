@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kazan BONK</string>
+    <string name="baslik">Kazan · BONK Madenciliği (Telefon)</string>
+    <string name="adres_etiket">Solana cüzdan adresi</string>
+    <string name="adres_ipucu">örn: 53wnrX…DnN — 32-44 karakter, base58</string>
+    <string name="worker_etiket">Worker adı (havuz panelinde görünür)</string>
+    <string name="ref_etiket">Referans kodu (otomatik getirilir)</string>
+    <string name="ref_bos">Referans: getiriliyor…</string>
+    <string name="baslat">Madenciliği Başlat</string>
+    <string name="durdur">Durdur</string>
+    <string name="durum_hazir">Durum: Hazır</string>
+    <string name="hiz_bos">Hız: — H/s</string>
+    <string name="kabul_bos">Kabul: — · Job: 0 · Hata: 0</string>
+    <string name="bakiye_bos">Bakiye: —</string>
+    <string name="oturum_bos">Oturum: 00:00:00</string>
+    <string name="gunluk_baslik">XM-Rig günlüğü</string>
+    <string name="gunluk_bos">(henüz çıktı yok)</string>
+</resources>
