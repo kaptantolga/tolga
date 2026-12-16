@@ -15,6 +15,7 @@ import {
 import {
   estimateTry,
   formatCrypto,
+  resolveAssetUrl,
   shortenAddress,
   SUPPORTED_CHAINS,
 } from '../lib/web3.js';
@@ -138,7 +139,7 @@ export default function ItemDetailModal({
           <div className="space-y-4 md:col-span-5">
             <div className="overflow-hidden rounded-2xl border border-[#222B3E] bg-[#0B0D12]">
               <img
-                src={item.image_url}
+                src={resolveAssetUrl(item.image_url)}
                 alt={item.title}
                 className="aspect-square w-full object-cover"
               />

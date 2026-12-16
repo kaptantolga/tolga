@@ -7,7 +7,7 @@ import {
   Layers,
   Plus,
 } from 'lucide-react';
-import { estimateTry, formatCrypto, toUsdtEquivalent } from '../lib/web3.js';
+import { estimateTry, formatCrypto, resolveAssetUrl, toUsdtEquivalent } from '../lib/web3.js';
 
 export default function FeaturedHero({
   featuredItem,
@@ -120,7 +120,7 @@ export default function FeaturedHero({
             >
               <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#0B0D12]">
                 <img
-                  src={featuredItem.image_url}
+                  src={resolveAssetUrl(featuredItem.image_url)}
                   alt={featuredItem.title}
                   className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                 />

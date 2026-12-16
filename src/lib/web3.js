@@ -50,6 +50,14 @@ export function shortenAddress(addr = '') {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
+export function resolveAssetUrl(url = '') {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const clean = url.replace(/^\.?\//, '');
+  const base = import.meta.env.BASE_URL || './';
+  return `${base.endsWith('/') ? base : `${base}/`}${clean}`;
+}
+
 export function formatCrypto(amount, currency = 'USDT') {
   const num = Number(amount || 0);
   if (currency === 'ETH') {

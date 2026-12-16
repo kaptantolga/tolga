@@ -33,6 +33,7 @@ import {
   connectBrowserWallet,
   estimateTry,
   formatCrypto,
+  resolveAssetUrl,
   signMarketplaceReceipt,
   SUPPORTED_CHAINS,
   switchEvmChain,
@@ -489,7 +490,7 @@ export default function App() {
                     >
                       <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#0B0D12]">
                         <img
-                          src={item.image_url}
+                          src={resolveAssetUrl(item.image_url)}
                           alt={item.title}
                           loading="lazy"
                           className="h-full w-full object-cover transition duration-500 group-hover:scale-105"

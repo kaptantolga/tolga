@@ -7,7 +7,7 @@ import {
   BadgeCheck,
   Image as ImageIcon,
 } from 'lucide-react';
-import { estimateTry, formatCrypto, shortenAddress } from '../lib/web3.js';
+import { estimateTry, formatCrypto, resolveAssetUrl, shortenAddress } from '../lib/web3.js';
 
 const PRESET_ARTWORKS = [
   { label: 'Obsidyen Heykel', url: '/images/nft-troia-relic.jpg' },
@@ -434,7 +434,7 @@ export default function MintStudio({
             <div className="overflow-hidden rounded-3xl border border-[#263148] bg-[#121620] p-4 shadow-xl">
               <div className="relative aspect-square overflow-hidden rounded-2xl bg-[#0B0D12]">
                 <img
-                  src={imageUrl}
+                  src={resolveAssetUrl(imageUrl)}
                   alt="Önizleme"
                   className="h-full w-full object-cover"
                 />
